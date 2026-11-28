@@ -408,7 +408,7 @@ def create_grid(
                     create_hv_topology(grid_data)
                 elif (
                     level == "mv"
-                    and grid_data_origin.mv_data.mv_nodes.empt
+                    and grid_data_origin.mv_data.mv_nodes.empty
                     and grid_data_origin.mv_data.mv_lines.empty
                 ):
                     create_mv_topology(grid_data)

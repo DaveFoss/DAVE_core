@@ -18,7 +18,7 @@ def set_dave_settings():
         # main definitions
         "dave_dir": Path(path.realpath(__file__)).parent,
         "dave_output_dir": Path.home().joinpath("Desktop", "DAVE_output"),
-        "cpu_number": cpu_count(),
+        "cpu_number": cpu_count(),  # number of cpus used for parallel (dask) processing.
         # structural definitions:
         "bar_format": "{desc:<10}|{bar:30}| {percentage:5.0f}% completed",  # format progress bar
         "sub_bar_format": "{desc:<10} |{bar:30}| {n_fmt}/{total_fmt} [{elapsed}<{remaining}]",

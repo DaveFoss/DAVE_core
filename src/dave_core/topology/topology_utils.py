@@ -41,9 +41,10 @@ def split_line(line, nodes):
         points_split = points_split[points_split.distance(Point(line.coords[:][0])) > 1e-3]
         points_split = points_split[points_split.distance(Point(line.coords[:][-1])) > 1e-3]
         # use snap function to snap points_split on line to avoid float point failure at split function
+        multipoint = MultiPoint(points_split.geometry.values)
         result = split(
-            snap(line, MultiPoint(points_split.geometry.values), tolerance=1e-3),
-            MultiPoint(points_split.geometry.values),
+            snap(line, multipoint, tolerance=1e-3),
+            multipoint,
         )
         line_splited = list(result.geoms)
     else:
@@ -71,14 +72,14 @@ def split_lines(lines, nodes):
         ).compute()
     lines_splited = GeoDataFrame(geometry=lines_splited, crs=dave_settings["crs_main"])
     # calculate length
-    lines_splited["length_km"] = lines_splited.geometry.apply(lambda x: x.length / 1000)
+    lines_splited["length_km"] = lines_splited.geometry.length / 1000
     return lines_splited
 
 
 def search_end_point_id(line, nodes, considered_end):
     """
     This function searches the id for the line ending points from a dataset of
-    nodes by checking the minimum distance. The distance has to be under 1e-8
+    nodes by checking the minimum distance. The distance has to be under 1e-3
     to make sure the point is close to the line ending
 
     INPUT:
@@ -94,8 +95,9 @@ def search_end_point_id(line, nodes, considered_end):
     con_end = {"from": 0, "to": -1}
     line_endpoint = Point(line.coords[con_end[considered_end]])
     # search suitable node and extract id
-    nodes = nodes[nodes.geometry.within(line_endpoint.buffer(1e-3))]
-    if len(nodes.index) > 0:
+    idx = nodes.sindex.query(line_endpoint.buffer(1e-3), predicate="within")
+    nodes = nodes.geometry.iloc[idx]
+    if not nodes.empty:
         line_endpoint_id = nodes.index[0]
     else:
         line_endpoint_id = None

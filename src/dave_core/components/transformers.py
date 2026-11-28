@@ -5,6 +5,7 @@
 # Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
 
 
+import numpy as np
 from dask_geopandas import from_geopandas
 from geopandas import GeoDataFrame
 from pandas import concat
@@ -53,8 +54,8 @@ def create_transformer(
         dave_settings["mv_voltage"],  # voltage_kv_hv
         0.4,  # voltage_kv_lv
         6,  # voltage_level
-        substation.ego_version,
-        substation.ego_subst_id,
+        substation.get("ego_version", np.nan),
+        substation.get("ego_subst_id", np.nan),
         substation.geometry,
     ]
 

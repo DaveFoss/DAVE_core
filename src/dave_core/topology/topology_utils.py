@@ -34,7 +34,8 @@ def split_line(line, nodes):
         **line_splited** (GeoDataFrame) - line splitted at given nodes
     """
     # check if road crosses network node => road need to split
-    points_split = nodes[nodes.geometry.within(line.buffer(1e-3))]
+    idx = nodes.sindex.query(line.buffer(1e-3), predicate="within")
+    points_split = nodes.geometry.iloc[idx]
     if not points_split.empty:
         # filter points which are endings of the line itself
         points_split = points_split[points_split.distance(Point(line.coords[:][0])) > 1e-3]

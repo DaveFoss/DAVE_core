@@ -15,6 +15,7 @@ from pandas import concat
 from shapely import union_all
 from shapely.geometry import LineString
 from shapely.geometry import MultiLineString
+from shapely.geometry import MultiPolygon
 from shapely.geometry import Polygon
 from shapely.ops import polygonize
 
@@ -76,6 +77,12 @@ def create_lv_loads_residential(grid_data, pbar):
     building_nodes = grid_data.lv_data.lv_nodes[
         grid_data.lv_data.lv_nodes.node_type == "building_connection"
     ]
+    if building_nodes.empty:
+        print(
+            "WARNING: no lv nodes of type 'building_connection' found in the dataset. "
+            "Residential loads can not be assigned - please create the lv topology first."
+        )
+        return
     # add meta data
     if f"{meta_data['Main'].Titel.loc[0]}" not in grid_data.meta_data.keys():
         grid_data.meta_data[f"{meta_data['Main'].Titel.loc[0]}"] = meta_data
@@ -205,8 +212,14 @@ def create_lv_loads_residential(grid_data, pbar):
                     for line in building_boundary.geoms:
                         multiline_coords.extend(list(line.coords))
                     building_geom = Polygon(multiline_coords)
+                elif isinstance(building_boundary, (Polygon, MultiPolygon)):
+                    building_geom = building_boundary
+                else:
+                    # geometry can not be used to search for a suitable node
+                    continue
 
                 building_node = building_nodes[building_nodes.geometry.within(building_geom)]
+                lv_node = None
                 if not building_node.empty:
                     lv_node = building_node.iloc[0]
                 else:
@@ -215,8 +228,11 @@ def create_lv_loads_residential(grid_data, pbar):
                     centroid_distance = building_nodes.geometry.apply(
                         lambda x, building_centroid=building_centroid: building_centroid.distance(x)
                     )
-                    if centroid_distance.min() < 11.2:
+                    if not centroid_distance.empty and centroid_distance.min() < 11.2:
                         lv_node = building_nodes.loc[centroid_distance.idxmin()]
+                # no suitable lv node found for this building
+                if lv_node is None:
+                    continue
                 # create residential load
                 load_df = GeoDataFrame(
                     {

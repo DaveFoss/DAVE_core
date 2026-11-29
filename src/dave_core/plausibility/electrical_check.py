@@ -28,33 +28,48 @@ def power_flow_lv_net_group(grid_data):
     # TODO: das muss parallelisiert werden
     powerflow_results = []
     for group in net_groups:
+        print(group)
         # filter dave dataset to low voltage network and the conisdered net group
         grid_data_group = lv_net_by_net_group(grid_data, net_group=group, keep_geo=False)
         # convert net group into pandapower model
-        net_power_group = create_pandapower(
-            grid_data_group,
-            save_data=False,
-        )
-        # run power flow
         try:
-            runpp(net_power_group)
+            net_power_group = create_pandapower(
+                grid_data_group,
+                save_data=False,
+            )
+            convert = True
+        # TODOS: except noch anpassen
+        except:  # noqa: E722
+            convert = False
             powerflow_results.append(
                 {
                     "net_group": group,
-                    "powerflow_converges": True,
-                    "min_vm_pu": net_power_group.res_bus.vm_pu.min(),
-                    "max_vm_pu": net_power_group.res_bus.vm_pu.max(),
-                    "max_line_loading": net_power_group.res_line.loading_percent.max(),
-                    "max_trafo_loading": net_power_group.res_trafo.loading_percent.max(),
+                    "convert": False,
                 }
             )
-        except LoadflowNotConverged:
-            powerflow_results.append(
-                {
-                    "net_group": group,
-                    "powerflow_converges": False,
-                }
-            )
+        # run power flow
+        if convert:
+            try:
+                runpp(net_power_group)
+                powerflow_results.append(
+                    {
+                        "net_group": group,
+                        "convert": True,
+                        "powerflow_converges": True,
+                        "min_vm_pu": net_power_group.res_bus.vm_pu.min(),
+                        "max_vm_pu": net_power_group.res_bus.vm_pu.max(),
+                        "max_line_loading": net_power_group.res_line.loading_percent.max(),
+                        "max_trafo_loading": net_power_group.res_trafo.loading_percent.max(),
+                    }
+                )
+            except LoadflowNotConverged:
+                powerflow_results.append(
+                    {
+                        "net_group": group,
+                        "convert": True,
+                        "powerflow_converges": False,
+                    }
+                )
         # update progress
         pbar.update(100 / len(net_groups))
         pbar.refresh()

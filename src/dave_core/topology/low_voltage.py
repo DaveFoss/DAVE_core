@@ -9,6 +9,7 @@ from dask_geopandas import from_geopandas
 from geopandas import GeoDataFrame
 from geopandas import GeoSeries
 from geopandas import overlay
+from pandas import MultiIndex
 from pandas import concat
 from shapely.geometry import LineString
 
@@ -339,36 +340,67 @@ def create_lv_topology(grid_data):
     # --- change duplicated nodes inidices
     # (duplicates can apear because duplicated use of nodes in diffrent net groups)
     nodes = grid_data.lv_data.lv_nodes
-
-    # check duplicate name
-    duplicate_names = nodes["dave_name"].value_counts()
-    duplicate_names = duplicate_names[duplicate_names > 1].index
-    duplicate_nodes = nodes[nodes.dave_name.isin(duplicate_names)]
-
-    # delete wrong duplicated nodes (same indice and net group)
-    nodes = nodes[~nodes.index.duplicated(keep="first")]
-
-    # change node indices and adjust node references at lines  # !!! braucht sehr lange
     lines = grid_data.lv_data.lv_lines
-    for node_name in duplicate_names:
-        duplicated_node = duplicate_nodes[duplicate_nodes.dave_name == node_name]
-        # check if there are duplicated nodes in the same net_group
-        if not duplicated_node["net_group"].duplicated().any():
-            # keep the first node as it is
-            change_nodes = duplicated_node[1:]
-            for _, change_node in change_nodes.iterrows():
-                old_idx = change_node.name
-                new_idx = len(nodes)
-                # change node dave name
-                change_node.dave_name = f"node_7_{new_idx}"
-                # change index of the node
-                change_node.rename(index=new_idx, inplace=True)
-                # add duplicates node to nodes with new idx
-                nodes = concat([nodes, change_node.to_frame().T])
-                # change old node idx at lines
-                mask = lines["net_group"] == change_node.net_group
-                lines.loc[mask & (lines["from_node"] == old_idx), "from_node"] = new_idx
-                lines.loc[mask & (lines["to_node"] == old_idx), "to_node"] = new_idx
+
+    # a node may exist only once per net group -> drop the redundant copies
+    pairs = MultiIndex.from_arrays([nodes["net_group"], nodes.index])
+    nodes = nodes[~pairs.duplicated(keep="first")].copy()
+
+    # same node in different net groups -> keep first, re-index the others
+    dup_mask = nodes.index.duplicated(keep="first")
+    old_idx = nodes.index[dup_mask]
+    duplicate_nodes = nodes[dup_mask].copy()
+    nodes = nodes[~dup_mask].copy()
+
+    if not duplicate_nodes.empty:
+        # new indices above the existing (sparse) node index to avoid collisions
+        start = nodes.index.max() + 1 if len(nodes) else 0
+        new_idx = list(range(start, start + len(duplicate_nodes)))
+
+        duplicate_nodes.index = new_idx
+        duplicate_nodes["dave_name"] = [f"node_7_{i}" for i in new_idx]
+
+        # (net_group, old node index) -> new node index
+        replace = {
+            (ng, old): new
+            for ng, old, new in zip(duplicate_nodes["net_group"], old_idx, new_idx, strict=True)
+        }
+        for col in ("from_node", "to_node"):
+            lines[col] = [
+                replace.get((ng, n), n)
+                for ng, n in zip(lines["net_group"], lines[col], strict=True)
+            ]
+
+        nodes = concat([nodes, duplicate_nodes])
+
+    # # check duplicate name
+    # duplicate_names = nodes["dave_name"].value_counts()
+    # duplicate_names = duplicate_names[duplicate_names > 1].index
+    # duplicate_nodes = nodes[nodes.dave_name.isin(duplicate_names)]
+
+    # # delete wrong duplicated nodes (same indice and net group)
+    # nodes = nodes[~nodes.index.duplicated(keep="first")]
+
+    # # change node indices and adjust node references at lines  # !!! braucht sehr lange
+    # for node_name in duplicate_names:
+    #     duplicated_node = duplicate_nodes[duplicate_nodes.dave_name == node_name]
+    #     # check if there are duplicated nodes in the same net_group
+    #     if not duplicated_node["net_group"].duplicated().any():
+    #         # keep the first node as it is
+    #         change_nodes = duplicated_node[1:]
+    #         for _, change_node in change_nodes.iterrows():
+    #             old_idx = change_node.name
+    #             new_idx = len(nodes)
+    #             # change node dave name
+    #             change_node.dave_name = f"node_7_{new_idx}"
+    #             # change index of the node
+    #             change_node.rename(index=new_idx, inplace=True)
+    #             # add duplicates node to nodes with new idx
+    #             nodes = concat([nodes, change_node.to_frame().T])
+    #             # change old node idx at lines
+    #             mask = lines["net_group"] == change_node.net_group
+    #             lines.loc[mask & (lines["from_node"] == old_idx), "from_node"] = new_idx
+    #             lines.loc[mask & (lines["to_node"] == old_idx), "to_node"] = new_idx
 
     # fix data types
     nodes["subst_dave_name"] = nodes["subst_dave_name"].apply(

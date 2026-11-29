@@ -130,7 +130,6 @@ ignore = [
     "S607", # flake8-bandit start-process-with-partial-path
     "S501", # flake8-bandit request-with-no-cert-validation
     "E501", # pycodestyle line-too-long
-    "UP038", # isinstance (deprecated because slower code)
 ]
 select = [
     "B", # flake8-bugbear

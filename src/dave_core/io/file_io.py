@@ -352,7 +352,7 @@ def pp_to_json(net, file_path):
         **file_path** (str) - absoulut path where the pandapower file will be stored in json format
     """
     # copy network to keep the geometries in object form in the network return
-    net_conv = net.deepcopy()
+    net_conv = deepcopy(net)
     # convert geometry
     if (
         not net_conv.bus.empty

@@ -251,7 +251,7 @@ def create_hv_topology(grid_data):
         # update progress
         pbar.update(10)
         # add dave name
-        hv_lines = add_dave_name(hvmv_substations, "line_3")
+        hv_lines = add_dave_name(hv_lines, "line_3")
         # set crs
         hv_lines.set_crs(dave_settings["crs_main"], inplace=True)
         # add hv lines to grid data

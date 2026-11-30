@@ -94,7 +94,7 @@ def create_pp_ehvhv_lines(net, lines):
                     multiline_coords(x) if isinstance(x, MultiLineString) else x.coords[:]
                 )
             ]
-        ),
+        ).to_list(),
     )
 
 

@@ -34,7 +34,6 @@ def set_dave_settings():
         # are hard-coded into the repo this way).
         "osm_pbf_path": environ.get("DAVE_OSM_PBF_PATH", ""),
         # set to False to force the OSM server even if a local file is configured
-
         "osm_use_local_pbf": True,
         # location index pyosmium uses to resolve way geometries.
         # "flex_mem" (default) is fastest but needs several GB RAM for a
@@ -44,7 +43,6 @@ def set_dave_settings():
         # for the same area do not need to re-scan the multi-GB pbf file.
         # Leave as "" to auto-derive a "cache" folder next to the pbf file.
         "osm_pbf_cache_dir": environ.get("DAVE_OSM_PBF_CACHE_DIR", ""),
-
         # fraunhofer ownCloud datapool
         "fhg_oc_url": "https://owncloud.fraunhofer.de/index.php/s/Y5J1lBxeau3N48p",
         # OEP tables (oep_name:(schema, geometry_parameter, latest_version))

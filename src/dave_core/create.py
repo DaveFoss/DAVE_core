@@ -12,6 +12,8 @@ from timeit import default_timer
 from warnings import catch_warnings
 from warnings import simplefilter
 
+from tqdm import tqdm
+
 environ["USE_PYGEOS"] = "0"  # use shapely 2.0 instead of pygeos at geopandas
 
 # imports from dave
@@ -27,8 +29,8 @@ from dave_core.converter.create_gaslib import create_gaslib
 from dave_core.converter.create_mynts import create_mynts
 from dave_core.converter.create_pandapipes import create_pandapipes
 from dave_core.converter.create_pandapower import create_pandapower
-from dave_core.dave_structure import create_empty_dataset
 from dave_core.datapool.osm_download import download_basic_data
+from dave_core.dave_structure import create_empty_dataset
 from dave_core.geography import target_area
 from dave_core.io.convert_format import change_crs
 from dave_core.io.convert_format import change_nan
@@ -361,8 +363,6 @@ def create_grid(
         try:
             download_basic_data()
         except Exception as exception:
-            from tqdm import tqdm
-
             tqdm.write(
                 f"Could not ensure local OSM data is up to date ({exception}); "
                 f"continuing - OSM requests will fall back to the Overpass "

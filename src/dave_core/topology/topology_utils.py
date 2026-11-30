@@ -15,6 +15,7 @@ from shapely.geometry import MultiPoint
 from shapely.geometry import Point
 from shapely.ops import snap
 from shapely.ops import split
+from tqdm import tqdm
 
 from dave_core.model_utils import create_graph
 from dave_core.plausibility.structural_check import disconnected_nodes_subgraph
@@ -247,9 +248,7 @@ def run_steiner_tree_net_group(grid_data, net_group, terminal_nodes, nodes, edge
             )
             grid_data.lv_data.lv_nodes = concat([grid_data.lv_data.lv_nodes, nodes_res])
             grid_data.lv_data.lv_lines = concat([grid_data.lv_data.lv_lines, edges_res])
-        except Exception as exception:  # noqa: E722
-            from tqdm import tqdm
-
+        except Exception as exception:
             tqdm.write(
                 f"LV steiner tree failed for net group {net_group.net_group} "
                 f"(terminal_nodes={len(terminal_nodes)}): "

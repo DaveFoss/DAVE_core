@@ -20,6 +20,8 @@ try DAVE_core - declining simply falls back to the existing Overpass-based
 OSM retrieval, exactly as it always worked before this feature existed.
 """
 
+import shutil
+from datetime import UTC
 from datetime import datetime
 from pathlib import Path
 
@@ -70,8 +72,8 @@ def _resolve_target_path():
 
 
 def _file_age_days(path):
-    mtime = datetime.fromtimestamp(path.stat().st_mtime)
-    return (datetime.now() - mtime).days
+    mtime = datetime.fromtimestamp(path.stat().st_mtime, tz=UTC)
+    return (datetime.now(UTC) - mtime).days
 
 
 def _clear_stale_cache(pbf_path):
@@ -80,7 +82,6 @@ def _clear_stale_cache(pbf_path):
     freshly downloaded file has a new modification time and would leave
     the old cache folders orphaned (never reused, never cleaned up) otherwise.
     """
-    import shutil
 
     cache_dir = pbf_path.parent / "cache"
     if cache_dir.is_dir():
@@ -112,7 +113,7 @@ def _download_to(path, url):
     with requests.get(url, stream=True, timeout=30) as response:
         response.raise_for_status()
         total_size = int(response.headers.get("content-length", 0))
-        with open(tmp_path, "wb") as file_obj:
+        with tmp_path.open("wb") as file_obj:
             with tqdm(
                 total=total_size,
                 unit="B",

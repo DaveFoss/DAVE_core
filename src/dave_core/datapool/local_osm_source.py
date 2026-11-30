@@ -20,13 +20,16 @@ Reading is done with the optional "osmium" package (pyosmium). If it is not
 installed, or the configured file is missing/unreadable, the caller falls
 back to the existing Overpass request path.
 """
+
 import hashlib
 import time
 from pathlib import Path
 
 from geopandas import GeoDataFrame
 from geopandas import GeoSeries
+from geopandas import read_parquet
 from pandas import read_excel
+from shapely import wkb as wkb_loader
 from shapely.prepared import prep
 from tqdm import tqdm
 
@@ -40,6 +43,7 @@ def _status(message):
         tqdm.write(message)
     except Exception:
         print(message)
+
 
 # bump this if the extraction logic in _scan_pbf() changes in a way that
 # makes previously cached disk extracts incompatible or outdated
@@ -57,7 +61,7 @@ _WARNED_NO_READER = False
 class _CategoryFilter:
     """Holds one entry of dave_settings['osm_tags'] in a convenient shape."""
 
-    __slots__ = ("key", "values", "types", "columns")
+    __slots__ = ("columns", "key", "types", "values")
 
     def __init__(self, key, values, types, columns):
         self.key = key
@@ -108,8 +112,6 @@ def _load_disk_cache(cache_dir, categories):
         if not file_path.is_file():
             return None
         try:
-            from geopandas import read_parquet
-
             result[name] = read_parquet(file_path)
         except Exception:
             return None
@@ -173,7 +175,7 @@ def get_local_osm_data(data_type, area):
         return None, "missing"
 
     try:
-        import osmium  # noqa: F401
+        import osmium  # noqa: F401, PLC0415
     except ImportError:
         if not _WARNED_NO_READER:
             print(
@@ -200,7 +202,9 @@ def get_local_osm_data(data_type, area):
     try:
         scan_result = _scan_pbf(pbf_path, area)
     except Exception as exception:
-        print(f"\n\nLocal OSM file could not be read ({exception}). Falling back to the OSM server.")
+        print(
+            f"\n\nLocal OSM file could not be read ({exception}). Falling back to the OSM server."
+        )
         return None, "unreadable"
     _status(f"\n\nLocal OSM scan finished in {time.time() - _scan_start:.1f} seconds.")
 
@@ -221,9 +225,8 @@ def _scan_pbf(pbf_path, area):
     given area at once, so several osm_request() calls sharing the same
     area only read the (large) file once.
     """
-    import osmium
-    from osmium import geom as osmium_geom
-    from shapely import wkb as wkb_loader
+    import osmium  # noqa: PLC0415
+    from osmium import geom as osmium_geom  # noqa: PLC0415
 
     categories = {
         name: _CategoryFilter(params[0], params[1], params[2], params[3])

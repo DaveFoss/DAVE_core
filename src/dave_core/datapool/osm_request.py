@@ -21,7 +21,7 @@ from pandas import read_excel
 from pandas import to_datetime
 from shapely.geometry import LineString
 from shapely.geometry import Point
-from six import string_types
+from tqdm import tqdm
 
 from dave_core.datapool.local_osm_source import get_local_osm_data
 from dave_core.datapool.local_osm_source import get_local_osm_meta_data
@@ -64,13 +64,11 @@ def osm_request(data_type, area):
         return local_data, get_local_osm_meta_data()
 
     if status == "missing":
-        from tqdm import tqdm
-
         tqdm.write("OSM data locally not found")
     elif status == "disabled":
-        from tqdm import tqdm
-
-        tqdm.write("\nLocal OSM PBF source disabled via settings; getting the data from the OSM Server.")
+        tqdm.write(
+            "\nLocal OSM PBF source disabled via settings; getting the data from the OSM Server."
+        )
     # "no_reader" and "unreadable" already printed their own specific
     # message inside get_local_osm_data()
 
@@ -140,6 +138,7 @@ uninteresting_tags = {
     "tiger:tlid",
     "tiger:upload_uuid",
 }
+
 
 # http://wiki.openstreetmap.org/wiki/Overpass_API/Language_Guide
 def query_osm(typ, bbox=None, recurse=None, tags="", raw=False, meta=False, **kwargs):
@@ -256,7 +255,7 @@ def _build_url(server, typ, bbox=None, recurse=None, tags="", meta=False):
             ) from e
 
     # Allow tags to be a single string
-    if isinstance(tags, string_types) and tags:
+    if isinstance(tags, str) and tags:
         tags = [tags]
     queries = "".join(f"[{t}]" for t in tags)
 

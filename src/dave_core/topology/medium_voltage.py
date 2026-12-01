@@ -12,7 +12,6 @@ from geopandas import GeoDataFrame
 from geopandas import GeoSeries
 from pandas import concat
 from shapely.geometry import LineString
-from shapely.geometry import Point
 from shapely.wkb import loads
 
 from dave_core.components.substations import create_hv_mv_substations
@@ -25,6 +24,7 @@ from dave_core.toolbox import add_dave_name
 from dave_core.toolbox import intersection_with_area
 from dave_core.topology.topology_utils import add_nodes_to_lines
 from dave_core.topology.topology_utils import run_steiner_tree
+from dave_core.topology.topology_utils import search_end_point_id
 
 
 def create_mv_lines_trafos(mv_buses, roads_geometry):
@@ -239,10 +239,10 @@ def create_mv_topology(grid_data):
 
         # add from_bus and to_bus to trafo lines
         line_trafos["from_bus"] = line_trafos.geometry.apply(
-            lambda x: nodes[nodes.geometry.within(Point(x.coords[0]).buffer(1e-8))].index[0]
+            lambda x: search_end_point_id(x, nodes, "from")
         )
         line_trafos["to_bus"] = line_trafos.geometry.apply(
-            lambda x: nodes[nodes.geometry.within(Point(x.coords[-1]).buffer(1e-8))].index[0]
+            lambda x: search_end_point_id(x, nodes, "to")
         )
         # update progress
         pbar.update(30)

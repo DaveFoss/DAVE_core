@@ -95,7 +95,7 @@ def search_end_point_id(line, nodes, considered_end):
     con_end = {"from": 0, "to": -1}
     line_endpoint = Point(line.coords[con_end[considered_end]])
     # search suitable node and extract id
-    idx = nodes.sindex.query(line_endpoint.buffer(1e-3), predicate="within")
+    idx = nodes.sindex.query(line_endpoint.buffer(1e-8), predicate="within")
     nodes = nodes.geometry.iloc[idx]
     if len(nodes.index) > 0:
         line_endpoint_id = nodes.index[0]
@@ -231,7 +231,9 @@ def run_steiner_tree_net_group(grid_data, net_group, terminal_nodes, nodes, edge
     """
     net_group_fail = None
     # define relevant area to reduce nodes and edges
-    area_rel = net_group.geometry.buffer(1e03)
+    area_rel = net_group.geometry.buffer(1e02)
+    sidx_node = nodes.sindex.query(area_rel, predicate="within")
+    sidx_edge = nodes.sindex.query(area_rel, predicate="within")
     # define terminal nodes including building nodes and substation
     terminal_nodes = terminal_nodes[
         terminal_nodes.net_group == net_group.net_group
@@ -243,9 +245,9 @@ def run_steiner_tree_net_group(grid_data, net_group, terminal_nodes, nodes, edge
     if len(terminal_nodes) > 1:  # check if not only the substation is a relevant node
         try:
             nodes_res, edges_res = run_steiner_tree(
-                nodes[nodes.geometry.within(area_rel)],
+                nodes.geometry.iloc[sidx_node],
                 terminal_nodes,
-                edges[edges.within(area_rel)],
+                nodes.geometry.iloc[sidx_edge],
                 net_group.net_group,
             )
             grid_data.lv_data.lv_nodes = concat([grid_data.lv_data.lv_nodes, nodes_res])

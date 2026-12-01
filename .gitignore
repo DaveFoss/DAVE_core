@@ -166,3 +166,9 @@ cython_debug/
 #  and can be added to the global gitignore or merged into this file.  For a more nuclear
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 .idea/
+
+# DAVE local OSM data source - large/personal files, never commit these
+data/osm/germany.osm.pbf
+data/osm/cache/
+outputs/
+run_wuppertal_full.py

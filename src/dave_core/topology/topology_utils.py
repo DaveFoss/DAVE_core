@@ -79,7 +79,7 @@ def split_lines(lines, nodes):
 def search_end_point_id(line, nodes, considered_end):
     """
     This function searches the id for the line ending points from a dataset of
-    nodes by checking the minimum distance. The distance has to be under 1e-8
+    nodes by checking the minimum distance. The distance has to be under 1e-3
     to make sure the point is close to the line ending
 
     INPUT:
@@ -95,7 +95,7 @@ def search_end_point_id(line, nodes, considered_end):
     con_end = {"from": 0, "to": -1}
     line_endpoint = Point(line.coords[con_end[considered_end]])
     # search suitable node and extract id
-    idx = nodes.sindex.query(line_endpoint.buffer(1e-8), predicate="within")
+    idx = nodes.sindex.query(line_endpoint.buffer(1e-3), predicate="within")
     nodes = nodes.geometry.iloc[idx]
     if len(nodes.index) > 0:
         line_endpoint_id = nodes.index[0]

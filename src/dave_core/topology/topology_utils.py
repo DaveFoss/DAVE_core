@@ -241,7 +241,7 @@ def run_steiner_tree_net_group(grid_data, net_group, terminal_nodes, nodes, edge
     # define relevant area to reduce nodes and edges
     area_rel = net_group.geometry.buffer(1e02)
     sidx_node = nodes.sindex.query(area_rel, predicate="within")
-    sidx_edge = nodes.sindex.query(area_rel, predicate="within")
+    sidx_edge = edges.sindex.query(area_rel, predicate="within")
     # define terminal nodes including building nodes and substation
     terminal_nodes = terminal_nodes[
         terminal_nodes.net_group == net_group.net_group

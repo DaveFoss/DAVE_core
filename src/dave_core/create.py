@@ -54,6 +54,10 @@ def format_input_levels(power_levels, gas_levels):
     """
     This function formats the power and gas levels to get the right format for the dave processing
     """
+    if power_levels is None:
+        power_levels = []
+    if gas_levels is None:
+        gas_levels = []
     # set level inputs to upper strings
     power_levels = list(map(str.lower, power_levels))
     gas_levels = list(map(str.lower, gas_levels))
@@ -322,10 +326,6 @@ def create_grid(
         grid_data_origin = create_empty_dataset()
 
     # format level inputs
-    if power_levels is None:
-        power_levels = []
-    if gas_levels is None:
-        gas_levels = []
     power_levels, gas_levels = format_input_levels(power_levels, gas_levels)
 
     # combine areas

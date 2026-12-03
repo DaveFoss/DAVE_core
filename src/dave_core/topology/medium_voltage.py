@@ -285,7 +285,7 @@ def create_mv_topology(grid_data):
         if "geom" in nodes.keys():
             nodes.drop(columns=["geom"], inplace=True)
         nodes_disconnected = disconnected_nodes(nodes, roads_splited, 20)
-        disconnected = roads_splited["from_bus"].isin(nodes_disconnected)
+        roads_splited = roads_splited["from_bus"].isin(nodes_disconnected)
         disconnected = roads_splited["to_bus"].isin(nodes_disconnected)
         roads_relevant = roads_splited.loc[~disconnected]
 

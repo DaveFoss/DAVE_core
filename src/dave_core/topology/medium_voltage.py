@@ -7,12 +7,10 @@
 
 from copy import deepcopy
 
-from dask_geopandas import from_geopandas
 from geopandas import GeoDataFrame
 from geopandas import GeoSeries
 from pandas import concat
 from shapely.geometry import LineString
-from shapely.wkb import loads
 
 from dave_core.components.substations import create_hv_mv_substations
 from dave_core.components.substations import create_mv_lv_substations
@@ -43,7 +41,7 @@ def create_mv_lines_trafos(mv_buses, roads_geometry):
             "source": "dave internal",
         }
     )
-    # calculate trafi lines
+    # calculate trafo lines
     bus_road_lines = GeoSeries(
         list(
             map(
@@ -102,14 +100,17 @@ def create_nodes_hvmv_subs(grid_data, hvmv_substations):
                         "voltage_level",
                     ]
                 ),
+                errors="ignore",
                 inplace=True,
             )
             hvmv_buses["node_type"] = "hvmv_substation"
             # change geometry to point
-            hvmv_buses["geometry"] = hvmv_buses.point.apply(lambda x: loads(x, hex=True))
-            # set crs suitable to points and project to right one
-            hvmv_buses.set_crs(dave_settings["crs_degree"], allow_override=True, inplace=True)
-            hvmv_buses.to_crs(dave_settings["crs_main"], inplace=True)
+            points = GeoSeries.from_wkb(
+                hvmv_buses["point"],
+                crs=dave_settings["crs_degree"],
+            )
+            hvmv_buses = hvmv_buses.set_geometry(points)
+            hvmv_buses = hvmv_buses.to_crs(dave_settings["crs_main"])
             # filter trafos which are within the grid area
             hvmv_buses = intersection_with_area(hvmv_buses, grid_data.area)
             hvmv_buses.drop(
@@ -229,14 +230,17 @@ def create_mv_topology(grid_data):
         )
         mv_buses["subs_dave_name"] = mv_buses.ego_subst_id.apply(lambda x: id_to_dave[x])
 
-        mv_buses.reset_index(drop=True, inplace=True)
+        mv_buses = mv_buses.reset_index(
+            drop=True,
+        )
         # set crs
-        mv_buses.set_crs(dave_settings["crs_main"], inplace=True)
+        mv_buses = mv_buses.set_crs(dave_settings["crs_main"])
 
         # concat only in case the substations are not existing in nodes allready to avoid duplicates
-        if "hvmv_substation" not in nodes.node_type.unique():
+        node_types = set(nodes["node_type"].unique())
+        if "hvmv_substation" not in node_types:
             nodes = concat([nodes, mv_buses[mv_buses.node_type == "hvmv_substation"]])
-        if "mvlv_substation" not in nodes.node_type.unique():
+        if "mvlv_substation" not in node_types:
             nodes = concat([nodes, mv_buses[mv_buses.node_type == "mvlv_substation"]])
         nodes.reset_index(drop=True, inplace=True)
 
@@ -281,18 +285,10 @@ def create_mv_topology(grid_data):
         if "geom" in nodes.keys():
             nodes.drop(columns=["geom"], inplace=True)
         nodes_disconnected = disconnected_nodes(nodes, roads_splited, 20)
-        roads_splited_dask = from_geopandas(roads_splited, npartitions=dave_settings["cpu_number"])
-        roads_relevant = roads_splited[
-            roads_splited_dask.apply(
-                lambda x: (
-                    False
-                    if x.from_bus in nodes_disconnected or x.to_bus in nodes_disconnected
-                    else True
-                ),
-                axis=1,
-                meta=roads_splited_dask,
-            ).compute()
-        ]
+        disconnected = roads_splited["from_bus"].isin(nodes_disconnected)
+        disconnected = roads_splited["to_bus"].isin(nodes_disconnected)
+        roads_relevant = roads_splited.loc[~disconnected]
+
         # --- run steiner tree to calculate mv basic topology
         # define possible edges
         edges = concat([roads_relevant, line_trafos])

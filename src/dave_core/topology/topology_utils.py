@@ -35,7 +35,11 @@ def split_line(line, nodes):
         **line_splited** (GeoDataFrame) - line splitted at given nodes
     """
     # check if road crosses network node => road need to split
-    idx = nodes.sindex.query(line.buffer(1e-3), predicate="within")
+    idx = nodes.sindex.query(
+        line,
+        predicate="dwithin",
+        distance=1e-3,
+    )
     points_split = nodes.geometry.iloc[idx]
     if not points_split.empty:
         # filter points which are endings of the line itself
@@ -95,7 +99,11 @@ def search_end_point_id(line, nodes, considered_end):
     con_end = {"from": 0, "to": -1}
     line_endpoint = Point(line.coords[con_end[considered_end]])
     # search suitable node and extract id
-    idx = nodes.sindex.query(line_endpoint.buffer(1e-3), predicate="within")
+    idx = nodes.sindex.query(
+        line_endpoint,
+        predicate="dwithin",
+        distance=1e-3,
+    )
     nodes = nodes.geometry.iloc[idx]
     if len(nodes.index) > 0:
         line_endpoint_id = nodes.index[0]

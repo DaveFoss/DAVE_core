@@ -307,7 +307,7 @@ def create_grid(
         elif grid_data.target_input.typ.iloc[0] == "own area":
             assert own_area == grid_data.target_input.iloc[0].data, (
                 "The area of interest specified in the query does not match the area in the existing dataset provided by dave_data."
-            )
+            )  # TODO bei own Area funktioniert das assert so nicht
         else:
             print(f"unknown target input typ: '{grid_data.target_input.typ.iloc[0]}' ")
         # copy grid data to keep the original state of the basis dave grid model
@@ -437,7 +437,7 @@ def create_grid(
                     create_hv_topology(grid_data)
                 elif (
                     level == "mv"
-                    and grid_data_origin.mv_data.mv_nodes.empt
+                    and grid_data_origin.mv_data.mv_nodes.empty
                     and grid_data_origin.mv_data.mv_lines.empty
                 ):
                     create_mv_topology(grid_data)

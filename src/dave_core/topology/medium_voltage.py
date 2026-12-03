@@ -76,7 +76,7 @@ def create_nodes_hvmv_subs(grid_data, hvmv_substations):
     ):
         # nodes for hv/mv trafos us side
         hvmv_buses = hvmv_substations.copy(deep=True)
-        hvmv_buses.crs = hvmv_substations.crs
+        hvmv_buses = hvmv_buses.set_crs(hvmv_substations.crs)
         if not hvmv_buses.empty:
             hvmv_buses.drop(
                 columns=(
@@ -131,6 +131,46 @@ def create_nodes_hvmv_subs(grid_data, hvmv_substations):
     return hvmv_buses
 
 
+def _collect_mv_nodes(grid_data):
+    nodes = concat(
+        [
+            grid_data.mv_data.mv_nodes,
+            GeoDataFrame(grid_data.road_data.road_junctions),
+            grid_data.road_data.road_endings,
+        ]
+    )
+    nodes.reset_index(drop=True, inplace=True)
+    nodes["voltage_level"] = 5
+    nodes["voltage_kv"] = dave_settings["mv_voltage"]
+    return nodes
+
+
+def _collect_mvlv_nodes(grid_data, mvlv_substations):
+    if (
+        grid_data.mv_data.mv_nodes.empty
+        or "mvlv_substation" not in grid_data.mv_data.mv_nodes.node_type.unique()
+    ):
+        # copy data for mv node creation
+        mvlv_buses = mvlv_substations.copy()
+        # nodes for mv/lv trafos hv side
+        mvlv_buses.drop(
+            columns=(
+                ["dave_name", "la_id", "subst_id", "geom", "is_dummy", "subst_cnt", "voltage_level"]
+            ),
+            inplace=True,
+        )
+        mvlv_buses["node_type"] = "mvlv_substation"
+        mvlv_buses["voltage_level"] = 5
+        mvlv_buses["voltage_kv"] = dave_settings["mv_voltage"]
+        # add oep as source
+        mvlv_buses["source"] = "OEP"
+    else:
+        mvlv_buses = grid_data.mv_data.mv_nodes[
+            grid_data.mv_data.mv_nodes.node_type == "mvlv_substation"
+        ]
+    return mvlv_buses
+
+
 def create_mv_topology(grid_data):
     """
     This function creates a dictonary with all relevant parameters for the
@@ -146,16 +186,7 @@ def create_mv_topology(grid_data):
     pbar = create_tqdm(desc="create medium voltage topology", bar_type="main_bar")
     # --- prepare mv nodes for steiner tree
     # prepare nodes including road junctions and road endings
-    nodes = concat(
-        [
-            grid_data.mv_data.mv_nodes,
-            GeoDataFrame(grid_data.road_data.road_junctions),
-            grid_data.road_data.road_endings,
-        ]
-    )
-    nodes.reset_index(drop=True, inplace=True)
-    nodes["voltage_level"] = 5
-    nodes["voltage_kv"] = dave_settings["mv_voltage"]
+    nodes = _collect_mv_nodes(grid_data)
     # update progress
     pbar.update(10)
     pbar.refresh()
@@ -180,28 +211,9 @@ def create_mv_topology(grid_data):
     # update progress
     pbar.update(5)
     pbar.refresh()
-    if (
-        grid_data.mv_data.mv_nodes.empty
-        or "mvlv_substation" not in grid_data.mv_data.mv_nodes.node_type.unique()
-    ):
-        # copy data for mv node creation
-        mvlv_buses = mvlv_substations.copy()
-        # nodes for mv/lv trafos hv side
-        mvlv_buses.drop(
-            columns=(
-                ["dave_name", "la_id", "subst_id", "geom", "is_dummy", "subst_cnt", "voltage_level"]
-            ),
-            inplace=True,
-        )
-        mvlv_buses["node_type"] = "mvlv_substation"
-        mvlv_buses["voltage_level"] = 5
-        mvlv_buses["voltage_kv"] = dave_settings["mv_voltage"]
-        # add oep as source
-        mvlv_buses["source"] = "OEP"
-    else:
-        mvlv_buses = grid_data.mv_data.mv_nodes[
-            grid_data.mv_data.mv_nodes.node_type == "mvlv_substation"
-        ]
+
+    # collect mvlv substation buses
+    mvlv_buses = _collect_mvlv_nodes(grid_data, mvlv_substations)
     # update progress
     pbar.update(10)
     pbar.refresh()

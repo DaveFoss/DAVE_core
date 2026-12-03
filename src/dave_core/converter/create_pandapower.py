@@ -51,8 +51,8 @@ def create_pp_buses(net, buses):
         name=buses["name"],
         type=(
             "b"
-            if "type" not in buses.keys() or all(buses.type.isna())
-            else buses.type.apply(lambda x: "b" if isna(x) else x)
+            if "type" not in buses.keys() or all(buses["type"].isna())
+            else buses["type"].apply(lambda x: "b" if isna(x) else x)
         ),
         geodata=buses.geometry.apply(lambda x: (x.coords[:][0][0], x.coords[:][0][1])).to_list(),
         in_service=(
@@ -81,7 +81,7 @@ def create_pp_ehvhv_lines(net, lines):
             lambda x: net.bus[net.bus["name"] == x].index[0] if isinstance(x, str) else x
         ),
         length_km=lines["length_km"],
-        type=lines.type.apply(lambda x: "ol" if isna(x) else x),
+        type=lines["type"].apply(lambda x: "ol" if isna(x) else x),
         r_ohm_per_km=lines["r_ohm_per_km"],
         x_ohm_per_km=lines["x_ohm_per_km"],
         c_nf_per_km=lines["c_nf_per_km"],
@@ -703,7 +703,7 @@ def power_processing(
                     net.gen.at[gen[0], "p_mw"] = 0
         if "line" in pp_diagnostic["invalid_values"].keys():
             drop_lines_diag = []
-            for line in drop_lines_diag["invalid_values"]["line"]:
+            for line in pp_diagnostic["invalid_values"]["line"]:
                 if (line[1] == "length_km") and (line[2] == 0):
                     create_replacement_switch_for_branch(
                         net, element_type="line", element_index=line[0]

@@ -213,7 +213,7 @@ def calculate_line_types_lv(grid_data, ol_share, standard_types=None, line_loadi
 
     # --- find suitable standart types
     # define standard types
-    if not standard_types:
+    if standard_types is None:
         # get list of standart types from pandapower and reduce them to low voltage lines
         lines_std = DataFrame.from_dict(basic_line_std_types(), orient="index")
         lines_std = lines_std[lines_std.voltage_rating == "LV"]
@@ -222,7 +222,8 @@ def calculate_line_types_lv(grid_data, ol_share, standard_types=None, line_loadi
             lambda x: x * 400 * line_loading_design
         )  # the voltage of lv is 400V
     else:
-        pass  # TODO: Das noch schreiben
+        # use the standard types handed over by the caller
+        lines_std = standard_types
         # werden hier ncoh anpassungen benötigt?? Evt auch Leistung bestimmen, ggf. kann ich das raus ziehen aus if/else
         # die Std types auch in dem dave dataset speichern, damit da später (z.B. beim konvertieren zu pp drauf zurück gegriffen werden kann)
 
@@ -301,7 +302,7 @@ def calculate_trafo_types_lv(grid_data, standard_types=None, trafo_loading_desig
 
     # --- find suitable standart types
     # define standard types
-    if not standard_types:
+    if standard_types is None:
         # get list of standart types from pandapower and reduce them to low voltage lines
         trafos_std = DataFrame.from_dict(basic_trafo_std_types(), orient="index")
         trafos_std = trafos_std[
@@ -311,7 +312,8 @@ def calculate_trafo_types_lv(grid_data, standard_types=None, trafo_loading_desig
             lambda x: x * 1000 * trafo_loading_design
         )
     else:
-        pass  # TODO: Das noch schreiben
+        # use the standard types handed over by the caller
+        trafos_std = standard_types
         # werden hier noch anpassungen benötigt?? Evt auch Leistung bestimmen, ggf. kann ich das raus ziehen aus if/else
         # die Std types auch in dem dave dataset speichern, damit da später (z.B. beim konvertieren zu pp drauf zurück gegriffen werden kann)
 

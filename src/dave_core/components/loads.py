@@ -446,7 +446,7 @@ def create_loads(grid_data):
             0,
             "dave_name",
             grid_data.components_power.loads.apply(
-                lambda x: f"load_{x.voltage_level}_{x.index}", axis=1
+                lambda x: f"load_{x.voltage_level}_{x.name}", axis=1
             ),
         )
     # close progress bar

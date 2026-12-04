@@ -53,6 +53,7 @@ dependencies = [
     "openpyxl>=3.1",
 	"requests>=2.31",
 	"pyarrow>=14.0",
+	"cryptography>=50.0"
 ]
 keywords = [
     "power system", "gas system", "network", "modeling", "automation", "grid", "energy", "DAVE"

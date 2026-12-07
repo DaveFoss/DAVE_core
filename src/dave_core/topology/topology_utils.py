@@ -240,8 +240,8 @@ def run_steiner_tree_net_group(grid_data, net_group, terminal_nodes, nodes, edge
     net_group_fail = None
     # define relevant area to reduce nodes and edges
     area_rel = net_group.geometry.buffer(1e02)
-    sidx_node = nodes.sindex.query(area_rel, predicate="within")
-    sidx_edge = edges.sindex.query(area_rel, predicate="within")
+    sidx_node = nodes.sindex.query(area_rel, predicate="intersects")
+    sidx_edge = edges.sindex.query(area_rel, predicate="intersects")
     # define terminal nodes including building nodes and substation
     terminal_nodes = terminal_nodes[
         terminal_nodes.net_group == net_group.net_group
@@ -253,9 +253,9 @@ def run_steiner_tree_net_group(grid_data, net_group, terminal_nodes, nodes, edge
     if len(terminal_nodes) > 1:  # check if not only the substation is a relevant node
         try:
             nodes_res, edges_res = run_steiner_tree(
-                nodes.geometry.iloc[sidx_node],
+                nodes.iloc[sidx_node],
                 terminal_nodes,
-                nodes.geometry.iloc[sidx_edge],
+                edges.iloc[sidx_edge],
                 net_group.net_group,
             )
             grid_data.lv_data.lv_nodes = concat([grid_data.lv_data.lv_nodes, nodes_res])

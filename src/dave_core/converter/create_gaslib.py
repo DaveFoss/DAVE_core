@@ -6,6 +6,7 @@
 
 
 from copy import copy
+from os.path import join
 
 from lxml import etree
 
@@ -410,6 +411,7 @@ def create_gaslib(grid_data, output_folder, save_data=True):
     if save_data:
         # write net file
         file_path = output_folder + "\\dave_gaslib.net"
+        file_path = join(output_folder, "dave_gaslib.net")
         network.append(information)
         network.append(nodes)
         network.append(connections)
@@ -422,7 +424,7 @@ def create_gaslib(grid_data, output_folder, save_data=True):
             xml_declaration=True,
         )
         # write cs file
-        file_path = output_folder + "\\dave_gaslib.cs"
+        file_path = join(output_folder, "dave_gaslib.cs")
         tree = etree.ElementTree()
         tree._setroot(compressorStations)
         tree.write(

@@ -4,6 +4,8 @@
 # Copyright (c) 2024-2026 DAVE_core contributors
 # Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
 
+from pathlib import Path
+
 import pytest
 from geopandas import GeoDataFrame
 from pandas import DataFrame
@@ -163,12 +165,12 @@ def test_adress_to_coords_falls_back_to_nominatim(monkeypatch):
 
 def test_get_data_path_with_filename():
     result = get_data_path("inventory.csv", "dave_archiv")
-    assert result.endswith("datapool\\dave_archiv\\inventory.csv")
+    assert Path(result).parts[-3:] == ("datapool", "dave_archiv", "inventory.csv")
 
 
 def test_get_data_path_without_filename():
     result = get_data_path(None, "dave_archiv")
-    assert result.endswith("datapool\\dave_archiv")
+    assert Path(result).parts[-2:] == ("datapool", "dave_archiv")
 
 
 def test_intersection_with_area_point_data(make_nodes, make_area):

@@ -88,12 +88,10 @@ def create_graph(nodes, edges, weight_parameter=None):
     # create edges
     if weight_parameter:
         graph.add_weighted_edges_from(
-            edges.apply(
-                lambda x: (x["from_bus"], x["to_bus"], x[weight_parameter]), axis=1
-            ).to_list()
+            zip(edges["from_bus"], edges["to_bus"], edges[weight_parameter], strict=True)
         )
     else:
-        graph.add_edges_from(edges.apply(lambda x: (x["from_bus"], x["to_bus"]), axis=1).to_list())
+        graph.add_edges_from(zip(edges["from_bus"], edges["to_bus"], strict=True))
     return graph
 
 

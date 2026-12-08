@@ -11,6 +11,7 @@ from json import load as json_load
 from json import loads as json_loads
 from pathlib import Path
 
+import pandapipes.io.file_io as ppi_io
 import pandapower.file_io as pp_io
 from geopandas import GeoDataFrame
 from geopandas import GeoSeries
@@ -52,6 +53,25 @@ def safe_to_json(net, filename, encryption_key=None, store_index_names=True):
 
 
 pp_io.to_json = safe_to_json
+
+
+def safe_to_json_ppi(net, filename, encryption_key=None):
+    # pandapipes' own to_json passes an int indent to its encoder, which expects a string.
+    json_string = json_dumps(
+        net,
+        cls=ppi_io.PPJSONEncoder,
+        indent="  ",
+        isinstance_func=ppi_io.isinstance_partial,
+    )
+    if encryption_key is not None:
+        json_string = ppi_io.encrypt_string(json_string, encryption_key)
+    if filename is None:
+        return json_string
+    if hasattr(filename, "write"):
+        filename.write(json_string)
+    else:
+        with Path(filename).open("w") as f:
+            f.write(json_string)
 
 
 # --- JSON
@@ -503,7 +523,7 @@ def ppi_to_json(net, file_path):
             df["geometry"] = df.geometry.apply(lambda x: dumps(x, hex=True))
 
     # Convert ppi model to json and save the file
-    pp_io.to_jsoni(net_conv, filename=file_path)
+    safe_to_json_ppi(net_conv, filename=file_path)
 
 
 def json_to_ppi(file_path):

@@ -53,6 +53,7 @@ dependencies = [
     "openpyxl>=3.1",
 	"requests>=2.31",
 	"pyarrow>=14.0",
+	"cryptography>=50.0"
 ]
 keywords = [
     "power system", "gas system", "network", "modeling", "automation", "grid", "energy", "DAVE"
@@ -69,7 +70,7 @@ Changelog = "https://dave-core.readthedocs.io/en/latest/about/changelog.html"
 
 [project.optional-dependencies]
 docs = ["sphinx>=5.3.0", "sphinx_rtd_theme>=1.1.1", "sphinx-pyproject"]
-dev = ["black", "isort>=6.0", "pre-commit>=4.3"]
+dev = ["black", "isort>=6.0", "pre-commit>=4.3", "tox>=4.67"]
 osm_local = ["osmium>=3.7", "pyarrow>=14.0"]
 
 all = ["dave_core[docs,dev,osm_local]"]

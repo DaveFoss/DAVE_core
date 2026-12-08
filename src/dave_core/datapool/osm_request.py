@@ -410,13 +410,20 @@ def render_to_gdf(osmdata, drop_untagged=True):
 
     # set landuse tag from origin relation at relation members who has no landuse tag
     if (ways is not None) and ("landuse" in ways.keys()) and (not osmdata.relmembers.empty):
-        # get and add origin relation id
-        ways["relation_id"] = ways.id.apply(
-            lambda x: osmdata.relmembers[osmdata.relmembers.ref == x].iloc[0].id
-        )
+        # get and add origin relation id (None for ways that are not part of a relation)
+        def relation_id(way_id):
+            matches = osmdata.relmembers[osmdata.relmembers.ref == way_id]
+            return matches.iloc[0].id if not matches.empty else None
+
+        ways["relation_id"] = ways.id.apply(relation_id)
         for i, way in ways.iterrows():
+            if way.relation_id is None:
+                continue
             # get and add origin relation landuse if needed
-            osm_reltag = osmdata.reltags[osmdata.reltags.id == way.relation_id].iloc[0]
+            relation_tags = osmdata.reltags[osmdata.reltags.id == way.relation_id]
+            if relation_tags.empty:
+                continue
+            osm_reltag = relation_tags.iloc[0]
             if "landuse" in osm_reltag.keys() and str(way.landuse) == "nan":
                 ways.at[i, "landuse"] = osm_reltag.landuse
     if ways is not None:

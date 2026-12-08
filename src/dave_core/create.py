@@ -54,6 +54,10 @@ def format_input_levels(power_levels, gas_levels):
     """
     This function formats the power and gas levels to get the right format for the dave processing
     """
+    if power_levels is None:
+        power_levels = []
+    if gas_levels is None:
+        gas_levels = []
     # set level inputs to upper strings
     power_levels = list(map(str.lower, power_levels))
     gas_levels = list(map(str.lower, gas_levels))
@@ -97,7 +101,7 @@ def save_dataset_to_archiv(grid_data):
     print("Save DaVe dataset to archiv")
     print("----------------------------------")
     # check if archiv folder exists otherwise create one
-    archiv_dir = dave_settings["dave_dir"] + "\\datapool\\dave_archiv\\"
+    archiv_dir = dave_settings["dave_dir"] / "datapool" / "dave_archiv"
     if not Path(archiv_dir).exists():
         Path(archiv_dir).mkdir(parents=True)
     with catch_warnings():
@@ -322,10 +326,6 @@ def create_grid(
         grid_data_origin = create_empty_dataset()
 
     # format level inputs
-    if power_levels is None:
-        power_levels = []
-    if gas_levels is None:
-        gas_levels = []
     power_levels, gas_levels = format_input_levels(power_levels, gas_levels)
 
     # combine areas
@@ -425,7 +425,7 @@ def create_grid(
             if level in ["ehv", "hv", "mv", "lv"]:
                 if (
                     level == "ehv"
-                    and grid_data_origin.ehvv_data.ehvv_nodes.empty
+                    and grid_data_origin.ehv_data.ehv_nodes.empty
                     and grid_data_origin.ehv_data.ehv_lines.empty
                 ):
                     create_ehv_topology(grid_data)

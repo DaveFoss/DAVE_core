@@ -30,11 +30,5 @@ More information about DAVE can be found on `www.databutler.energy <http://datab
     converter
     plotting
 
-    .. structure Da dann structure, progressbar usw. mit rein nehmen
-
-    .. datapool
-    .. geography
-    .. io
-    .. plotting
-    .. toolbox
-    .. reihenfolge nochmal umsortieren
+.. TODO: structure (progressbar etc.), datapool, geography, io, plotting, toolbox
+.. TODO: reorder once those pages exist

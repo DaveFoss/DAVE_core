@@ -4,7 +4,6 @@
 # Copyright (c) 2024-2026 DAVE_core contributors
 # Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
 
-from contextlib import nullcontext
 from importlib import import_module
 
 import pytest
@@ -31,7 +30,6 @@ class _FakeDask:
 @pytest.fixture
 def fake_dask(monkeypatch):
     monkeypatch.setattr(geo_utils, "from_geopandas", lambda obj, npartitions=None: _FakeDask(obj))
-    monkeypatch.setattr(geo_utils, "create_tqdm_dask", lambda **kwargs: nullcontext())
 
 
 def test_nearest_road_points(fake_dask):

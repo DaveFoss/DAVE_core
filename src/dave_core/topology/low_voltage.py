@@ -336,74 +336,105 @@ def create_lv_topology(grid_data):
     # update progress
     pbar.update(25)
 
-    # --- change duplicated nodes inidices
-    # (duplicates can apear because duplicated use of nodes in diffrent net groups)
-    nodes = grid_data.lv_data.lv_nodes
+    # --- Finalize LV node identifiers and line references
+    next_id = int(nodes.index.max()) + 1
 
-    # check duplicate name
-    duplicate_names = nodes["dave_name"].value_counts()
-    duplicate_names = duplicate_names[duplicate_names > 1].index
-    duplicate_nodes = nodes[nodes.dave_name.isin(duplicate_names)]
+    nodes = grid_data.lv_data.lv_nodes.copy()
+    lines = grid_data.lv_data.lv_lines.copy()
 
-    # delete wrong duplicated nodes (same indice and net group)
-    nodes = nodes[~nodes.index.duplicated(keep="first")]
+    if nodes.empty or lines.empty:
+        raise ValueError("No LV topology was generated")
 
-    # change node indices and adjust node references at lines  # !!! braucht sehr lange
-    lines = grid_data.lv_data.lv_lines
-    for node_name in duplicate_names:
-        duplicated_node = duplicate_nodes[duplicate_nodes.dave_name == node_name]
-        # check if there are duplicated nodes in the same net_group
-        if not duplicated_node["net_group"].duplicated().any():
-            # keep the first node as it is
-            change_nodes = duplicated_node[1:]
-            for _, change_node in change_nodes.iterrows():
-                old_idx = change_node.name
-                new_idx = len(nodes)
-                # change node dave name
-                change_node.dave_name = f"node_7_{new_idx}"
-                # change index of the node
-                change_node.rename(index=new_idx, inplace=True)
-                # add duplicates node to nodes with new idx
-                nodes = concat([nodes, change_node.to_frame().T])
-                # change old node idx at lines
-                mask = lines["net_group"] == change_node.net_group
-                lines.loc[mask & (lines["from_node"] == old_idx), "from_node"] = new_idx
-                lines.loc[mask & (lines["to_node"] == old_idx), "to_node"] = new_idx
+    nodes["_original_idx"] = nodes.index
+    nodes.reset_index(drop=True, inplace=True)
 
-    # fix data types
-    nodes["subst_dave_name"] = nodes["subst_dave_name"].apply(
-        lambda x: x if isinstance(x, str) else None
+    if nodes.net_group.isna().any() or lines.net_group.isna().any():
+        raise ValueError("Missing LV network group identifiers")
+
+    # Keep one occurrence of each node per network group
+    nodes = nodes.drop_duplicates(
+        ["net_group", "_original_idx"]
+    ).copy()
+
+    # Preserve transformer bus identifiers in their own groups
+    owner_groups = dict(
+        zip(net_group_poly.dave_name, net_group_poly.net_group)
     )
-    nodes["ego_version"] = nodes["ego_version"].apply(lambda x: x if isinstance(x, str) else None)
-    nodes["ego_subst_id"] = nodes["ego_subst_id"].apply(lambda x: x if isinstance(x, str) else None)
-    nodes["subst_name"] = nodes["subst_name"].apply(lambda x: x if isinstance(x, str) else None)
-    # change nodes in dave_dataset
-    grid_data.lv_data.lv_nodes = GeoDataFrame([])
+
+    nodes["_owner"] = nodes.net_group.eq(
+        nodes.dave_name.map(owner_groups)
+    )
+
+    nodes = nodes.sort_values(
+        "_owner", ascending=False, kind="stable"
+    )
+
+    # Assign unique identifiers to shared nodes
+    rename = nodes.dave_name.duplicated() | (
+        nodes.node_type.eq("mvlv_substation")
+        & ~nodes["_owner"]
+    )
+
+    nodes.loc[rename, "dave_name"] = [
+        f"node_7_{next_id + i}"
+        for i in range(int(rename.sum()))
+    ]
+
+    # Map original node indices within each network group
+    node_names = dict(
+        zip(
+            zip(nodes.net_group, nodes["_original_idx"]),
+            nodes.dave_name,
+        )
+    )
+
+    # Update electrical line references
+    for endpoint in ["from", "to"]:
+        lines[f"{endpoint}_bus"] = [
+            node_names[(group, idx)]
+            for group, idx in zip(
+                lines.net_group,
+                lines[f"{endpoint}_node"],
+            )
+        ]
+
+    # Validate node identifiers
+    if not nodes.dave_name.is_unique:
+        raise ValueError("Duplicate LV node identifiers")
+
+    # Remove temporary columns
+    nodes.drop(
+        columns=["_original_idx", "_owner"],
+        inplace=True,
+    )
+
+    lines.drop(
+        columns=["from_node", "to_node"],
+        inplace=True,
+    )
+
+    # Normalize data types
+    for column in [
+        "subst_dave_name",
+        "ego_version",
+        "ego_subst_id",
+        "subst_name",
+    ]:
+        if column in nodes.columns:
+            nodes[column] = nodes[column].apply(
+                lambda x: x if isinstance(x, str) else None
+            )
+
+    nodes.reset_index(drop=True, inplace=True)
+
     grid_data.lv_data.lv_nodes = nodes
-    grid_data.lv_data.lv_nodes.set_crs(dave_settings["crs_main"], inplace=True)
-
-    # add dave name for lv_lines
-    grid_data.lv_data.lv_lines = add_dave_name(grid_data.lv_data.lv_lines, "line_7")
-
-    # search for new node indices
-    grid_data.lv_data.lv_lines["from_node"] = grid_data.lv_data.lv_lines["from_node"].apply(
-        lambda x: grid_data.lv_data.lv_nodes.loc[x].dave_name
-    )
-    grid_data.lv_data.lv_lines["to_node"] = grid_data.lv_data.lv_lines["to_node"].apply(
-        lambda x: grid_data.lv_data.lv_nodes.loc[x].dave_name
-    )
-    # reset node index
-    grid_data.lv_data.lv_nodes.reset_index(drop=True, inplace=True)
-
-    # TODO: quick fix of Series object in from_node / to_node
-    grid_data.lv_data.lv_lines.drop(columns=["from_node", "to_node"], inplace=True)
-    grid_data.lv_data.lv_lines["from_bus"] = grid_data.lv_data.lv_lines.from_bus.apply(
-        lambda x: x if isinstance(x, str) else f"node_7_{x}"
-    )
-    grid_data.lv_data.lv_lines["to_bus"] = grid_data.lv_data.lv_lines.to_bus.apply(
-        lambda x: x if isinstance(x, str) else f"node_7_{x}"
+    grid_data.lv_data.lv_nodes.set_crs(
+        dave_settings["crs_main"], inplace=True
     )
 
+    grid_data.lv_data.lv_lines = add_dave_name(
+        lines, "line_7"
+    )
     # update progress
     pbar.update(5)
 

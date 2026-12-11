@@ -83,8 +83,8 @@ def create_ehv_hv_trafos(grid_data, power_levels, pbar):
     # update progress
     pbar.update(5)
     # in case of missing ehv/hv-level, nodes for the transformator must be procured from OEP
-    if ("ehv" in power_levels and grid_data.hv_data.hv_nodes.empty) or (
-        "hv" in power_levels and grid_data.ehv_data.ehv_nodes.empty
+    if ("ehv" in power_levels and "hv" not in power_levels) or (
+        "hv" in power_levels and "ehv" not in power_levels
     ):
         # read ehv/hv node data from OpenEnergyPlatform and adapt names
         ehvhv_buses, meta_data = oep_request(table="ego_pf_hv_bus")
@@ -104,6 +104,25 @@ def create_ehv_hv_trafos(grid_data, power_levels, pbar):
             inplace=True,
         )
         ehvhv_buses = ehvhv_buses[ehvhv_buses.ego_scn_name == "Status Quo"]
+        # Exclude EHV/EHV transformers when EHV is not requested.
+        if "hv" in power_levels and "ehv" not in power_levels:
+            voltage_by_bus = ehvhv_buses.set_index(
+                "ego_bus_id"
+            )["voltage_kv"]
+
+            voltage_bus0 = hv_trafos["bus0"].map(voltage_by_bus)
+            voltage_bus1 = hv_trafos["bus1"].map(voltage_by_bus)
+
+            ehv_only = (
+                voltage_bus0.isin([220, 380])
+                & voltage_bus1.isin([220, 380])
+            )
+
+            hv_trafos = hv_trafos.loc[~ehv_only].copy()
+
+            if hv_trafos.empty:
+                pbar.update(25)
+                return
         # filter buses which are within the grid area
         ehvhv_buses = intersection_with_area(ehvhv_buses, grid_data.area)
     # update progress

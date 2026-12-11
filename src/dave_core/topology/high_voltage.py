@@ -200,14 +200,45 @@ def create_hv_topology(grid_data):
         pbar.update(10)
         # add oep as source
         hv_buses["source"] = "OEP"
-        # add dave name
-        hv_buses = add_dave_name(hv_buses, "node_3")
-        # set crs
+        # Preserve HV nodes already created for transformers.
+        existing = grid_data.hv_data.hv_nodes
+
+        hv_buses = hv_buses.copy()
         hv_buses.set_crs(dave_settings["crs_main"], inplace=True)
-        # add hv nodes to grid data
-        grid_data.hv_data.hv_nodes = concat(
-            [grid_data.hv_data.hv_nodes, hv_buses], ignore_index=True
-        )
+
+        if existing.empty:
+            hv_buses = add_dave_name(hv_buses, "node_3")
+            grid_data.hv_data.hv_nodes = hv_buses.copy()
+
+        else:
+            new_nodes = hv_buses[
+                ~hv_buses.ego_bus_id.isin(existing.ego_bus_id)
+            ].copy()
+
+            next_id = max(
+                int(name.rsplit("_", 1)[-1])
+                for name in existing.dave_name
+            ) + 1
+
+            new_nodes["dave_name"] = [
+                f"node_3_{next_id + i}"
+                for i in range(len(new_nodes))
+            ]
+
+            all_nodes = concat(
+                [existing, new_nodes], ignore_index=True
+            )
+
+            if not all_nodes.ego_bus_id.is_unique:
+                raise ValueError("Duplicate HV source bus identifiers")
+
+            if not all_nodes.dave_name.is_unique:
+                raise ValueError("Duplicate HV DAVE node identifiers")
+
+            grid_data.hv_data.hv_nodes = all_nodes
+
+            bus_mapping = all_nodes.set_index("ego_bus_id")["dave_name"]
+            hv_buses["dave_name"] = hv_buses.ego_bus_id.map(bus_mapping)
         # update progress
         pbar.update(10)
 

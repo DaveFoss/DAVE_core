@@ -58,25 +58,59 @@ def clean_disconnected_elements_power(grid_data, min_number_nodes):
     if "bus_hv" in trafos_all.columns:
         trafos_all.rename(columns={"bus_hv": "from_bus", "bus_lv": "to_bus"}, inplace=True)
 
-    # ensure 'dave_name' exists for all nodes
-    for level in grid_data.target_input.power_levels.iloc[0]:
-        nodes = grid_data[f"{level}_data"][f"{level}_nodes"]
-        if "dave_name" not in nodes.columns:
-            nodes = nodes.copy()
-            nodes["dave_name"] = nodes.index.to_series().apply(
-                lambda x, level=level: f"{level}_node_{x}"
-            )
-            grid_data[f"{level}_data"][f"{level}_nodes"] = nodes
+    # Use electrical node identifiers as graph indices.
+    if not nodes_all.empty:
+        if "dave_name" not in nodes_all.columns:
+            raise ValueError("Missing electrical node identifiers")
+
+        if nodes_all.dave_name.isna().any():
+            raise ValueError("Null electrical node identifiers")
+
+        if not nodes_all.dave_name.is_unique:
+            raise ValueError("Duplicate electrical node identifiers")
+
+        nodes_all = nodes_all.set_index(
+            "dave_name", drop=False
+        )
 
     # get disconnected nodes
+    # Get disconnected nodes using valid electrical references.
     if not nodes_all.empty:
-        nodes_dis = list(
-            disconnected_nodes(
-                nodes=nodes_all,
-                edges=concat([lines_all, trafos_all], ignore_index=True),
-                min_number_nodes=min_number_nodes,
-            )
+        edges_all = concat(
+            [lines_all, trafos_all], ignore_index=True
+        ).reindex(columns=["from_bus", "to_bus"])
+
+        valid_buses = set(nodes_all.index)
+
+        valid_mask = (
+            edges_all.from_bus.isin(valid_buses)
+            & edges_all.to_bus.isin(valid_buses)
         )
+
+        invalid_count = int((~valid_mask).sum())
+
+        if invalid_count:
+            print(
+                f"Invalid electrical connections: {invalid_count}"
+            )
+
+        valid_edges = edges_all.loc[valid_mask].copy()
+
+        if valid_edges.empty:
+            nodes_dis = (
+                list(valid_buses)
+                if min_number_nodes > 1 else []
+            )
+        else:
+            nodes_dis = list(
+                disconnected_nodes(
+                    nodes=nodes_all,
+                    edges=valid_edges,
+                    min_number_nodes=min_number_nodes,
+                )
+            )
+
+        retained_buses = valid_buses - set(nodes_dis)
 
         for level in grid_data.target_input.power_levels.iloc[0]:
             nodes = grid_data[f"{level}_data"][f"{level}_nodes"]
@@ -84,7 +118,10 @@ def clean_disconnected_elements_power(grid_data, min_number_nodes):
 
             # safe filtering of disconnected lines
             if "from_bus" in lines.columns:
-                lines_dis = lines[lines.from_bus.isin(nodes_dis)]
+                lines_dis = lines[
+                    ~lines.from_bus.isin(retained_buses)
+                    | ~lines.to_bus.isin(retained_buses)
+                    ]
             else:
                 lines_dis = GeoDataFrame(columns=lines.columns)
 
@@ -94,7 +131,7 @@ def clean_disconnected_elements_power(grid_data, min_number_nodes):
                     if not grid_data.components_power[component_typ].empty:
                         comp = grid_data.components_power[component_typ]
                         if "bus" in comp.columns:
-                            to_drop = comp[comp.bus.isin(nodes_dis)].index
+                            to_drop = comp[~comp.bus.isin(retained_buses)].index
                             grid_data.components_power[component_typ].drop(to_drop, inplace=True)
                             grid_data.components_power[component_typ].reset_index(
                                 drop=True, inplace=True
@@ -104,8 +141,9 @@ def clean_disconnected_elements_power(grid_data, min_number_nodes):
                     for subtyp, comp in grid_data.components_power[component_typ].items():
                         if not comp.empty and "bus_hv" in comp.columns and "bus_lv" in comp.columns:
                             to_drop = comp[
-                                comp.bus_hv.isin(nodes_dis) & comp.bus_lv.isin(nodes_dis)
-                            ].index
+                                ~comp.bus_hv.isin(retained_buses)
+                                | ~comp.bus_lv.isin(retained_buses)
+                                ].index
                             grid_data.components_power[component_typ][subtyp].drop(
                                 to_drop, inplace=True
                             )

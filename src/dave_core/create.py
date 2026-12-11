@@ -425,7 +425,7 @@ def create_grid(
             if level in ["ehv", "hv", "mv", "lv"]:
                 if (
                     level == "ehv"
-                    and grid_data_origin.ehvv_data.ehvv_nodes.empty
+                    and grid_data_origin.ehv_data.ehv_nodes.empty
                     and grid_data_origin.ehv_data.ehv_lines.empty
                 ):
                     create_ehv_topology(grid_data)
@@ -437,7 +437,7 @@ def create_grid(
                     create_hv_topology(grid_data)
                 elif (
                     level == "mv"
-                    and grid_data_origin.mv_data.mv_nodes.empt
+                    and grid_data_origin.mv_data.mv_nodes.empty
                     and grid_data_origin.mv_data.mv_lines.empty
                 ):
                     create_mv_topology(grid_data)

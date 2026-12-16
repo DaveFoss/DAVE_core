@@ -9,6 +9,7 @@ from dask_geopandas import from_geopandas
 from geopandas import GeoDataFrame
 from networkx import Graph
 from networkx import connected_components
+from networkx import node_connected_component
 from networkx.algorithms.approximation.steinertree import steiner_tree
 from pandas import concat
 from shapely.geometry import MultiPoint
@@ -18,7 +19,6 @@ from shapely.ops import split
 from tqdm import tqdm
 
 from dave_core.model_utils import create_graph
-from dave_core.plausibility.structural_check import disconnected_nodes_subgraph
 from dave_core.progressbar import create_tqdm_dask
 from dave_core.settings import dave_settings
 
@@ -163,17 +163,30 @@ def build_steiner_tree(nodes, terminal_nodes, edges):
         **subgraph_edges** (list) - resulting edges from steiner tree
 
     """
-    # filter disconnected nodes and edges  # TODO: Ist bisher noch ein Test, schauen ob man das wirklich so machen kann
-    # nodes_disconnected = disconnected_nodes(nodes, edges, min_number_nodes=20)
-    nodes_disconnected = disconnected_nodes_subgraph(nodes, edges, terminal_nodes)
-    nodes = nodes[
-        ~nodes.index.isin(nodes_disconnected)
-    ]  # TODO: Hier ist das Problem bei steiner tree
-    edges = edges[~edges.from_bus.isin(list(nodes_disconnected))]
-    edges = edges[~edges.to_bus.isin(list(nodes_disconnected))]
-
-    # create graph
+    # Create the weighted graph
     graph = create_graph(nodes, edges, "length_km")
+
+    # Restrict the graph to known node identifiers
+    graph = graph.subgraph(nodes.index).copy()
+
+    if not terminal_nodes:
+        raise ValueError("No terminal nodes provided")
+
+    missing = set(terminal_nodes) - set(graph.nodes)
+
+    if missing:
+        raise ValueError(f"{len(missing)} terminal nodes missing from graph")
+
+    # Identify the component containing the first terminal
+    component = node_connected_component(graph, terminal_nodes[0])
+
+    disconnected = set(terminal_nodes) - component
+
+    if disconnected:
+        raise ValueError(f"{len(disconnected)} terminal nodes belong to disconnected components")
+
+    # Restrict Steiner tree calculation to the valid component
+    graph = graph.subgraph(component).copy()
 
     # calculate steiner tree
     subgraph = steiner_tree(
@@ -218,7 +231,7 @@ def run_steiner_tree(nodes, terminal_nodes, edges, net_group=None):
             axis=1,
         )
     ]
-    if net_group:
+    if net_group is not None:
         edges_res["net_group"] = net_group
     return nodes_res, edges_res
 

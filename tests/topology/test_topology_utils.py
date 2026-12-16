@@ -109,7 +109,7 @@ def test_add_nodes_to_lines(fake_dask):
     assert set(result.source) == {"dave_internal"}
 
 
-def test_build_steiner_tree(monkeypatch):
+def test_build_steiner_tree():
     nodes = _nodes([Point(0, 0), Point(1000, 0), Point(2000, 0)])
     edges = GeoDataFrame(
         {
@@ -122,9 +122,6 @@ def test_build_steiner_tree(monkeypatch):
             LineString([(1000, 0), (2000, 0)]),
         ],
         crs="EPSG:3035",
-    )
-    monkeypatch.setattr(
-        topology_utils, "disconnected_nodes_subgraph", lambda nodes, edges, terminal: []
     )
 
     nodes_res, edges_res = topology_utils.build_steiner_tree(nodes, [0, 2], edges)

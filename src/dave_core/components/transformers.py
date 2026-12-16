@@ -106,17 +106,12 @@ def create_ehv_hv_trafos(grid_data, power_levels, pbar):
         ehvhv_buses = ehvhv_buses[ehvhv_buses.ego_scn_name == "Status Quo"]
         # Exclude EHV/EHV transformers when EHV is not requested.
         if "hv" in power_levels and "ehv" not in power_levels:
-            voltage_by_bus = ehvhv_buses.set_index(
-                "ego_bus_id"
-            )["voltage_kv"]
+            voltage_by_bus = ehvhv_buses.set_index("ego_bus_id")["voltage_kv"]
 
             voltage_bus0 = hv_trafos["bus0"].map(voltage_by_bus)
             voltage_bus1 = hv_trafos["bus1"].map(voltage_by_bus)
 
-            ehv_only = (
-                voltage_bus0.isin([220, 380])
-                & voltage_bus1.isin([220, 380])
-            )
+            ehv_only = voltage_bus0.isin([220, 380]) & voltage_bus1.isin([220, 380])
 
             hv_trafos = hv_trafos.loc[~ehv_only].copy()
 

@@ -352,50 +352,32 @@ def create_lv_topology(grid_data):
         raise ValueError("Missing LV network group identifiers")
 
     # Keep one occurrence of each node per network group
-    nodes = nodes.drop_duplicates(
-        ["net_group", "_original_idx"]
-    ).copy()
+    nodes = nodes.drop_duplicates(["net_group", "_original_idx"]).copy()
 
     # Preserve transformer bus identifiers in their own groups
-    owner_groups = dict(
-        zip(net_group_poly.dave_name, net_group_poly.net_group)
-    )
+    owner_groups = dict(zip(net_group_poly.dave_name, net_group_poly.net_group, strict=True))
 
-    nodes["_owner"] = nodes.net_group.eq(
-        nodes.dave_name.map(owner_groups)
-    )
+    nodes["_owner"] = nodes.net_group.eq(nodes.dave_name.map(owner_groups))
 
-    nodes = nodes.sort_values(
-        "_owner", ascending=False, kind="stable"
-    )
+    nodes = nodes.sort_values("_owner", ascending=False, kind="stable")
 
     # Assign unique identifiers to shared nodes
     rename = nodes.dave_name.duplicated() | (
-        nodes.node_type.eq("mvlv_substation")
-        & ~nodes["_owner"]
+        nodes.node_type.eq("mvlv_substation") & ~nodes["_owner"]
     )
 
-    nodes.loc[rename, "dave_name"] = [
-        f"node_7_{next_id + i}"
-        for i in range(int(rename.sum()))
-    ]
+    nodes.loc[rename, "dave_name"] = [f"node_7_{next_id + i}" for i in range(int(rename.sum()))]
 
     # Map original node indices within each network group
     node_names = dict(
-        zip(
-            zip(nodes.net_group, nodes["_original_idx"]),
-            nodes.dave_name,
-        )
+        zip(zip(nodes.net_group, nodes["_original_idx"], strict=True), nodes.dave_name, strict=True)
     )
 
     # Update electrical line references
     for endpoint in ["from", "to"]:
         lines[f"{endpoint}_bus"] = [
             node_names[(group, idx)]
-            for group, idx in zip(
-                lines.net_group,
-                lines[f"{endpoint}_node"],
-            )
+            for group, idx in zip(lines.net_group, lines[f"{endpoint}_node"], strict=True)
         ]
 
     # Validate node identifiers
@@ -421,20 +403,14 @@ def create_lv_topology(grid_data):
         "subst_name",
     ]:
         if column in nodes.columns:
-            nodes[column] = nodes[column].apply(
-                lambda x: x if isinstance(x, str) else None
-            )
+            nodes[column] = nodes[column].apply(lambda x: x if isinstance(x, str) else None)
 
     nodes.reset_index(drop=True, inplace=True)
 
     grid_data.lv_data.lv_nodes = nodes
-    grid_data.lv_data.lv_nodes.set_crs(
-        dave_settings["crs_main"], inplace=True
-    )
+    grid_data.lv_data.lv_nodes.set_crs(dave_settings["crs_main"], inplace=True)
 
-    grid_data.lv_data.lv_lines = add_dave_name(
-        lines, "line_7"
-    )
+    grid_data.lv_data.lv_lines = add_dave_name(lines, "line_7")
     # update progress
     pbar.update(5)
 

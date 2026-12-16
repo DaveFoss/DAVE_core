@@ -16,7 +16,8 @@ from dave_core.settings import dave_settings
 def clean_disconnected_elements_power(grid_data, min_number_nodes):
     """
     This function cleans up disconnected elements for the different power grid levels.
-    Handles missing columns like 'dave_name', 'from_bus', 'to_bus' gracefully.
+    Requires unique 'dave_name' identifiers and normalizes legacy 'from_node'/'to_node'
+    columns to 'from_bus'/'to_bus'.
     """
     # --- collect all nodes and lines
     nodes_all = concat(

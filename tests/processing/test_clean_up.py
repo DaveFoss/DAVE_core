@@ -6,6 +6,7 @@
 
 from importlib import import_module
 
+import pytest
 from geopandas import GeoDataFrame
 from pandas import DataFrame
 from shapely.geometry import LineString
@@ -78,14 +79,15 @@ def test_clean_disconnected_elements_power(monkeypatch):
     clean_up.clean_disconnected_elements_power(dataset, min_number_nodes=2)
 
     assert dataset.lv_data.lv_nodes.dave_name.tolist() == ["node_1"]
-    assert len(dataset.lv_data.lv_lines) == 1
+    # Both fixture lines touch the removed node_0, so no line remains.
+    assert dataset.lv_data.lv_lines.empty
     assert dataset.components_power.loads.bus.tolist() == ["node_1"]
     assert dataset.components_power.renewable_powerplants.empty
     assert dataset.components_power.transformers.mv_lv.empty
     assert dataset.components_power.substations.hv_mv.dave_name.tolist() == ["sub_1"]
 
 
-def test_clean_disconnected_elements_power_adds_missing_dave_name(monkeypatch):
+def test_clean_disconnected_elements_power_requires_dave_name():
     dataset = _power_dataset()
     dataset.lv_data.lv_nodes = GeoDataFrame(
         {"node_type": ["road_junction"]},
@@ -93,11 +95,9 @@ def test_clean_disconnected_elements_power_adds_missing_dave_name(monkeypatch):
         crs="EPSG:3035",
     )
     dataset.lv_data.lv_nodes.index = [5]
-    monkeypatch.setattr(clean_up, "disconnected_nodes", lambda **kwargs: [])
 
-    clean_up.clean_disconnected_elements_power(dataset, min_number_nodes=2)
-
-    assert dataset.lv_data.lv_nodes.dave_name.tolist() == ["lv_node_5"]
+    with pytest.raises(ValueError, match="Missing electrical node identifiers"):
+        clean_up.clean_disconnected_elements_power(dataset, min_number_nodes=2)
 
 
 def test_clean_disconnected_elements_power_without_from_bus(monkeypatch):

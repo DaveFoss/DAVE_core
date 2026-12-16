@@ -11,6 +11,7 @@ from geopandas import GeoSeries
 from geopandas import overlay
 from pandas import concat
 from shapely.geometry import LineString
+from tqdm import tqdm
 
 from dave_core.components.substations import create_mv_lv_substations
 from dave_core.geography.geo_utils import nearest_road_points
@@ -158,26 +159,61 @@ def create_building_nodes(grid_data, roads):
     return building_connections, building_nodes_df
 
 
-def reconnect_lines(line_connections, nodes, nodes_disconnected):
+def reconnect_lines(line_connections, nodes, nodes_disconnected, max_distance=100.0):
     """
     This function checks if a building or trafo connection line ist connected to an node in an
     isolated area. These nodes will be deleted from the grid which makes it necessary to reconnect
     the building and trafo lines to nodes which will be part of the resulting grid.
 
+    A line is only reconnected if its target node is part of **nodes_disconnected**. The new target
+    node is the nearest node which stays in the grid. If this node is further away than
+    **max_distance** the connection is removed instead, because a long line across the considered
+    area would produce an artificial low voltage connection.
+
+    INPUT:
+        **line_connections** (GeoDataFrame) - building and transformer connection lines
+        **nodes** (GeoDataFrame) - all nodes of the considered area
+        **nodes_disconnected** (set) - nodes which are not part of the resulting grid
+
+    OPTIONAL:
+        **max_distance** (float, default 100.0) - maximum distance in meter between the line and \
+            the new target node
+
+    OUTPUT:
+        **line_connections** (GeoDataFrame) - reconnected connection lines
     """
+    if line_connections.empty:
+        return line_connections
+    # the index has to be unique, otherwise the .at updates would change other lines as well
+    line_connections = line_connections.reset_index(drop=True)
+    # only nodes which stay in the grid are possible new connection points
+    possible_nodes = nodes.loc[~nodes.index.isin(list(nodes_disconnected))]
+    unconnected = []
     for i, line in line_connections.iterrows():
-        if line.to_node in nodes_disconnected:
-            # calculate new node
-            new_node_idx = (
-                nodes.drop([*list(nodes_disconnected), line.from_node])
-                .distance(nodes.loc[line.from_node].geometry)
-                .idxmin()
-            )
-            line_connections.at[i, "to_node"] = new_node_idx
-            # calculate new geometry
-            line_connections.at[i, "geometry"] = LineString(
-                [nodes.loc[line.from_node].geometry, nodes.loc[new_node_idx].geometry]
-            )
+        if line.to_node not in nodes_disconnected:
+            continue
+        if line.from_node not in nodes.index or possible_nodes.empty:
+            unconnected.append(i)
+            continue
+        from_geometry = nodes.loc[line.from_node].geometry
+        # the line must not be reconnected to its own starting point
+        distances = possible_nodes.distance(from_geometry)
+        distances = distances.loc[distances.index != line.from_node]
+        if distances.empty or (max_distance is not None and distances.min() > max_distance):
+            unconnected.append(i)
+            continue
+        # calculate new node and geometry
+        new_node_idx = distances.idxmin()
+        new_geometry = LineString([from_geometry, nodes.loc[new_node_idx].geometry])
+        line_connections.at[i, "to_node"] = new_node_idx
+        line_connections.at[i, "geometry"] = new_geometry
+        line_connections.at[i, "length_km"] = new_geometry.length / 1000
+    if unconnected:
+        tqdm.write(
+            f"Reconnect lines: {len(unconnected)} connection line(s) removed because no node "
+            f"within {max_distance} m is left in the grid"
+        )
+        line_connections = line_connections.drop(index=unconnected)
     return line_connections
 
 

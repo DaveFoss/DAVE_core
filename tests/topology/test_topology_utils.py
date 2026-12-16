@@ -130,6 +130,52 @@ def test_build_steiner_tree():
     assert len(edges_res) == 2
 
 
+def test_build_steiner_tree_skips_unconnected_terminals():
+    nodes = _nodes([Point(0, 0), Point(1000, 0), Point(2000, 0), Point(5000, 5000)])
+    edges = GeoDataFrame(
+        {
+            "from_bus": [0, 1],
+            "to_bus": [1, 2],
+            "length_km": [1.0, 1.0],
+        },
+        geometry=[
+            LineString([(0, 0), (1000, 0)]),
+            LineString([(1000, 0), (2000, 0)]),
+        ],
+        crs="EPSG:3035",
+    )
+
+    # node 3 is isolated and node 99 does not exist at all
+    nodes_res, edges_res = topology_utils.build_steiner_tree(nodes, [0, 2, 3, 99], edges)
+
+    assert set(nodes_res) == {0, 1, 2}
+    assert len(edges_res) == 2
+
+
+def test_build_steiner_tree_preferred_terminal_selects_component():
+    nodes = _nodes([Point(0, 0), Point(1000, 0), Point(0, 5000), Point(1000, 5000)])
+    edges = GeoDataFrame(
+        {
+            "from_bus": [0, 2],
+            "to_bus": [1, 3],
+            "length_km": [1.0, 1.0],
+        },
+        geometry=[
+            LineString([(0, 0), (1000, 0)]),
+            LineString([(0, 5000), (1000, 5000)]),
+        ],
+        crs="EPSG:3035",
+    )
+
+    # without a preferred terminal the component is chosen by the number of terminals,
+    # with a preferred terminal the component of this terminal is used
+    nodes_res, _ = topology_utils.build_steiner_tree(
+        nodes, [0, 1, 2, 3], edges, preferred_terminal=2
+    )
+
+    assert set(nodes_res) == {2, 3}
+
+
 def test_run_steiner_tree(monkeypatch):
     nodes = _nodes([Point(0, 0), Point(1000, 0), Point(2000, 0)])
     edges = GeoDataFrame(
@@ -141,7 +187,11 @@ def test_run_steiner_tree(monkeypatch):
         ],
         crs="EPSG:3035",
     )
-    monkeypatch.setattr(topology_utils, "build_steiner_tree", lambda n, t, e: ([0, 1], [(1, 0)]))
+    monkeypatch.setattr(
+        topology_utils,
+        "build_steiner_tree",
+        lambda n, t, e, **kwargs: ([0, 1], [(1, 0)]),
+    )
 
     nodes_res, edges_res = topology_utils.run_steiner_tree(nodes, [0, 1], edges, net_group=3)
 
@@ -149,6 +199,24 @@ def test_run_steiner_tree(monkeypatch):
     assert (nodes_res.net_group == 3).all()
     assert len(edges_res) == 2
     assert (edges_res.net_group == 3).all()
+
+
+def test_run_steiner_tree_logs_skipped_terminals(monkeypatch):
+    nodes = _nodes([Point(0, 0), Point(1000, 0), Point(5000, 5000)])
+    edges = GeoDataFrame(
+        {"from_bus": [0], "to_bus": [1], "length_km": [1.0]},
+        geometry=[LineString([(0, 0), (1000, 0)])],
+        crs="EPSG:3035",
+    )
+    written = []
+    monkeypatch.setattr(topology_utils.tqdm, "write", lambda message: written.append(message))
+
+    nodes_res, _ = topology_utils.run_steiner_tree(nodes, [0, 1, 2], edges, net_group=4)
+
+    assert nodes_res.index.tolist() == [0, 1]
+    assert "net group 4" in written[0]
+    assert "node_2" in written[0]
+    assert "skipped 1 unconnected terminal node(s)" in written[0]
 
 
 def _net_group_data():
@@ -236,6 +304,50 @@ def test_run_steiner_tree_net_group_handles_failure(monkeypatch):
 
     assert result == 1
     assert "tree failed" in written[0]
+
+
+def test_run_steiner_tree_net_group_fails_without_substation(monkeypatch):
+    dataset = _net_group_data()
+    nodes = _nodes([Point(0, 0), Point(1000, 0)])
+    nodes.loc[0, "node_type"] = "mvlv_substation"
+    nodes.loc[1, "dave_name"] = "building"
+    edges = GeoDataFrame(
+        {"from_bus": [0], "to_bus": [1]},
+        geometry=[LineString([(0, 0), (1000, 0)])],
+        crs="EPSG:3035",
+    )
+    net_group = GeoDataFrame(
+        {"net_group": [1], "dave_name": ["node_0"]},
+        geometry=[Point(0, 0)],
+        crs="EPSG:3035",
+    )
+    terminal_nodes = DataFrame({"net_group": [1], "node_idx": [1]})
+    written = []
+    monkeypatch.setattr(topology_utils.tqdm, "write", lambda message: written.append(message))
+
+    # the steiner tree result does not contain the substation node (index 0)
+    result_nodes = GeoDataFrame(
+        {"dave_name": ["building"], "net_group": [1]},
+        geometry=[Point(1000, 0)],
+        crs="EPSG:3035",
+    )
+    result_nodes.index = [5]
+    result_edges = GeoDataFrame(
+        {"from_bus": [5], "to_bus": [5], "net_group": [1]},
+        geometry=[LineString([(0, 0), (1000, 0)])],
+        crs="EPSG:3035",
+    )
+    monkeypatch.setattr(
+        topology_utils, "run_steiner_tree", lambda *args, **kwargs: (result_nodes, result_edges)
+    )
+
+    result = topology_utils.run_steiner_tree_net_group(
+        dataset, net_group.iloc[0], terminal_nodes, nodes, edges
+    )
+
+    assert result == 1
+    assert "not connected to the LV grid" in written[0]
+    assert dataset.lv_data.lv_nodes.dave_name.tolist() == ["existing"]
 
 
 def test_run_steiner_tree_net_group_deletes_unused_transformer():

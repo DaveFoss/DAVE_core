@@ -232,6 +232,7 @@ def create_power_plant_lines(grid_data):
                             "source": "dave internal",
                         }
                     )
+                    auxillary_bus.set_crs(dave_settings["crs_main"], inplace=True)
                     # concat buses with new auxillary bus
                     buses_new = concat([buses, auxillary_bus], ignore_index=True)
                     if voltage_level == 1:  # (EHV)
@@ -934,7 +935,7 @@ def create_conventional_powerplants(grid_data):
             if name == grid_data.target_input.data.iloc[0][0]:
                 conventionals = data
             else:
-                conventionals = conventionals.append(data)
+                conventionals = concat([conventionals, data], ignore_index=True)
     # update progress
     pbar.update(20)
     # prepare the DataFrame of the conventional plants

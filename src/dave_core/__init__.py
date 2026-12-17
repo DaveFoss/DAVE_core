@@ -6,7 +6,7 @@
 
 # ruff: noqa: RUF022
 
-__version__ = "1.4.0"
+__version__ = "1.4.1"
 
 # root
 from .archiv_io import archiv_inventory

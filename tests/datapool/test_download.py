@@ -16,6 +16,9 @@ from dave_core.dave_structure import create_empty_dataset
 from dave_core.geography.osm_data import get_osm_data
 from dave_core.settings import dave_settings
 
+# These tests hit real external services (ownCloud, OEP, Overpass) and must not run in CI.
+pytestmark = [pytest.mark.local, pytest.mark.network]
+
 
 def test_fhg_data_availability():
     response = requests.head(

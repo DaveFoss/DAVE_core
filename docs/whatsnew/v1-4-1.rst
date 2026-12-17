@@ -1,0 +1,32 @@
+1.4.1 (December 17, 2026)
+==========================
+
+Added
+-----
+
+* support for python 3.14
+* diffrent tests and improve the code coverage
+* save function for pandapipes
+
+
+Changed
+-------
+
+* the OSM data collection to a local PBF file (requires download at first use). The Overpass API query remains in place as a backup solution.
+
+
+Fixed
+-----
+
+* missing checks for existing data at hand over dave model
+* wrong distance filtering of nodes and edges
+* topology generation issues
+* low voltage net groups were discarded completely if single terminal nodes were not reachable
+* reconnected low voltage connection lines were attached to a wrong node and kept a wrong length
+* bug with duplicated indices at low voltage topology generation
+
+
+Required
+--------
+
+* cryptography added

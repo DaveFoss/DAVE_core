@@ -1,7 +1,7 @@
 # Copyright (c) 2022-2024 by Fraunhofer Institute for Energy Economics and Energy System Technology (IEE)
 # Kassel and individual contributors (see AUTHORS file for details).
 # All rights reserved.
-# Copyright (c) 2024-2025 DAVE_core contributors
+# Copyright (c) 2024-2026 DAVE_core contributors
 # Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
 
 
@@ -57,8 +57,8 @@ def plot_geographical_data(grid_data, save_image=False, output_folder=None):
         **target area plot** (svg file) - plot as vektor graphic
     """
     # input data
-    roads = grid_data.roads.roads
-    road_junctions = grid_data.roads.road_junctions
+    roads = grid_data.road_data.roads
+    road_junctions = grid_data.road_data.road_junctions
     buildings_residential = grid_data.buildings.residential
     buildings_commercial = grid_data.buildings.commercial
     buildings_other = grid_data.buildings.other
@@ -158,8 +158,8 @@ def plot_grid_data(grid_data, save_image=False, output_folder=None):
     OUTPUT:
         **grid data plot** (svg file) - plot as vektor graphic
     """
-    roads = grid_data.roads.roads
-    road_junctions = grid_data.roads.road_junctions
+    roads = grid_data.road_data.roads
+    road_junctions = grid_data.road_data.road_junctions
     lv_lines = grid_data.lv_data.lv_lines
     lv_nodes = grid_data.lv_data.lv_nodes
     mv_lines = grid_data.mv_data.mv_lines

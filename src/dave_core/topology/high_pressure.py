@@ -61,20 +61,14 @@ def gaslib_pipe_clustering():
     # Hint: A modified kind of median is used. It differs from the original median function in that
     # if the number of data is even, the better of the two middle values is used instead of their
     # avarage
-    for key in pipe_data.items():
-        if pipe_data[key]["pipesUsedForData"] > 1:
-            pipe_data[key]["diameter"].sort()
-            pipe_data[key]["diameter"] = pipe_data[key]["diameter"][
-                len(pipe_data[key]["diameter"]) // 2
-            ]
-            pipe_data[key]["roughness"].sort()
-            pipe_data[key]["roughness"] = pipe_data[key]["roughness"][
-                len(pipe_data[key]["roughness"]) // 2
-            ]
-            pipe_data[key]["pressureMax"].sort()
-            pipe_data[key]["pressureMax"] = pipe_data[key]["pressureMax"][
-                len(pipe_data[key]["pressureMax"]) // 2
-            ]
+    for values in pipe_data.values():
+        if values["pipesUsedForData"] > 1:
+            values["diameter"].sort()
+            values["diameter"] = values["diameter"][len(values["diameter"]) // 2]
+            values["roughness"].sort()
+            values["roughness"] = values["roughness"][len(values["roughness"]) // 2]
+            values["pressureMax"].sort()
+            values["pressureMax"] = values["pressureMax"][len(values["pressureMax"]) // 2]
     return pipe_data
 
 

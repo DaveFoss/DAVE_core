@@ -174,6 +174,8 @@ def create_pandapipes(
                 f"dropped automatically.\n"
             )
             all_pipes.drop(index=zero_lenght.index, inplace=True)
+        # dropped rows leave index gaps which break geodata alignment in pandapipes
+        all_pipes.reset_index(drop=True, inplace=True)
         # conver diameter from mm to m
         all_pipes["diameter_m"] = all_pipes.diameter_mm.apply(lambda x: x / 1000)
         all_pipes.drop(columns=["diameter_mm"])
@@ -263,7 +265,6 @@ def create_pandapipes(
     sinks = grid_data.components_gas.sinks
     # write sink data into pandapipes structure
     if not sinks.empty:
-        sinks.rename(columns={idx_ref: "name"}, inplace=True)
         # change junction names to ids
         sinks["junction"] = sinks.junction.apply(
             lambda x: net.junction[net.junction[idx_ref] == x].index[0]
@@ -272,7 +273,7 @@ def create_pandapipes(
         sinks.reset_index(drop=True, inplace=True)
         if "dave_name" in sinks.keys():
             sinks.rename(columns={"dave_name": "name"}, inplace=True)
-        else:
+        elif "name" not in sinks.keys():
             sinks.insert(
                 0,
                 "name",
@@ -298,7 +299,6 @@ def create_pandapipes(
     sources = grid_data.components_gas.sources
     # write sink data into pandapipes structure
     if not sources.empty:
-        sources.rename(columns={idx_ref: "name"}, inplace=True)
         # change junction names to ids
         sources["junction"] = sources.junction.apply(
             lambda x: net.junction[net.junction[idx_ref] == x].index[0]
@@ -307,7 +307,7 @@ def create_pandapipes(
         sources.reset_index(drop=True, inplace=True)
         if "dave_name" in sources.keys():
             sources.rename(columns={"dave_name": "name"}, inplace=True)
-        else:
+        elif "name" not in sources.keys():
             sources.insert(
                 0,
                 "name",
@@ -412,10 +412,10 @@ def create_pandapipes(
         # check necessary parameters and add pandapipes standard if needed
         # net.valve["loss_coefficient"] = float(0)
         # net.valve["type"] = "valve"
-        assert net.valve.from_junction.isin(net.junction.index).all(), (
+        assert net.valve.junction.isin(net.junction.index).all(), (
             "some valves are connected to non-existing junctions!"
         )
-        assert net.valve.to_junction.isin(net.junction.index).all(), (
+        assert net.valve.element.isin(net.junction.index).all(), (
             "some valves are connected to non-existing junctions!"
         )
     # update progress

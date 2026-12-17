@@ -5,12 +5,15 @@
 # Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
 
 
+from copy import deepcopy
 from os import environ
 from os import name as osname
 from pathlib import Path
 from timeit import default_timer
 from warnings import catch_warnings
 from warnings import simplefilter
+
+from tqdm import tqdm
 
 environ["USE_PYGEOS"] = "0"  # use shapely 2.0 instead of pygeos at geopandas
 
@@ -27,6 +30,7 @@ from dave_core.converter.create_gaslib import create_gaslib
 from dave_core.converter.create_mynts import create_mynts
 from dave_core.converter.create_pandapipes import create_pandapipes
 from dave_core.converter.create_pandapower import create_pandapower
+from dave_core.datapool.osm_download import download_basic_data
 from dave_core.dave_structure import create_empty_dataset
 from dave_core.geography import target_area
 from dave_core.io.convert_format import change_crs
@@ -50,6 +54,10 @@ def format_input_levels(power_levels, gas_levels):
     """
     This function formats the power and gas levels to get the right format for the dave processing
     """
+    if power_levels is None:
+        power_levels = []
+    if gas_levels is None:
+        gas_levels = []
     # set level inputs to upper strings
     power_levels = list(map(str.lower, power_levels))
     gas_levels = list(map(str.lower, gas_levels))
@@ -93,7 +101,7 @@ def save_dataset_to_archiv(grid_data):
     print("Save DaVe dataset to archiv")
     print("----------------------------------")
     # check if archiv folder exists otherwise create one
-    archiv_dir = dave_settings["dave_dir"] + "\\datapool\\dave_archiv\\"
+    archiv_dir = dave_settings["dave_dir"] / "datapool" / "dave_archiv"
     if not Path(archiv_dir).exists():
         Path(archiv_dir).mkdir(parents=True)
     with catch_warnings():
@@ -161,6 +169,7 @@ def create_grid(
     # optional
     dave_data=None,
     geodata=None,
+    ensure_local_osm_data=True,
     power_levels=None,
     gas_levels=None,
     convert_power=None,
@@ -183,7 +192,7 @@ def create_grid(
     crs="EPSG:3035",
 ):
     """
-    This is the main function of dave. This function generates automaticly grid models for power
+    This is the main function of dave. This function generates automatically grid models for power
     and gas networks in the defined target area
 
     INPUT:
@@ -211,6 +220,12 @@ def create_grid(
         **geodata** (list, default None) - this parameter defines which geodata should be considered.\
             options: 'roads','buildings','landuse', 'railways', 'waterways', []. \
                 there could be choose: one/multiple geoobjects or 'ALL' \n
+        **ensure_local_osm_data** (boolean, default True) - if true and any geodata is \
+            needed for this call, checks whether a local Germany-wide .osm.pbf file is \
+            present and not older than ~6 months, downloading/refreshing it automatically \
+            if needed, before any OSM data is requested. If the check or download fails \
+            for any reason, DAVE_core logs a warning and continues - individual OSM \
+            requests still fall back to the Overpass server as before. \n
         **power_levels** (list, default None) - this parameter defines which power levels should be \
             considered. options: 'ehv','hv','mv','lv', []. there could be choose: one/multiple \
                 level(s) or 'ALL' \n
@@ -274,24 +289,33 @@ def create_grid(
     if dave_data:
         # set progress bar
         pbar = create_tqdm(desc="read existing dave dataset")
-        grid_data = from_json(dave_data)
+        grid_data = from_json(dave_data)  # TODO: should also work with other format like .gpkg
         grid_data = change_crs(grid_data, dave_settings["crs_main"])
-        # set target input parameters
-        power_levels = grid_data.target_input.power_levels.iloc[0]
-        gas_levels = grid_data.target_input.gas_levels.iloc[0]
+        # Check if target input from request is suitable to the existing file
         if grid_data.target_input.typ.iloc[0] == "postalcode":
-            postalcode = ("postalcode",)
-        elif grid_data.target_input.typ.iloc[0] == "town_name":
-            town_name = "town_name"
+            assert postalcode == grid_data.target_input.iloc[0].data, (
+                "The area of interest specified in the query does not match the area in the existing dataset provided by dave_data."
+            )
+        elif grid_data.target_input.typ.iloc[0] == "town name":
+            assert town_name == grid_data.target_input.iloc[0].data, (
+                "The area of interest specified in the query does not match the area in the existing dataset provided by dave_data."
+            )
         elif grid_data.target_input.typ.iloc[0] == "federal_state":
-            federal_state = "federal_state"
+            assert federal_state == grid_data.target_input.iloc[0].data, (
+                "The area of interest specified in the query does not match the area in the existing dataset provided by dave_data."
+            )
         elif grid_data.target_input.typ.iloc[0] == "nuts_region":
-            nuts_region = "nuts_region"
+            assert nuts_region == grid_data.target_input.iloc[0].data, (
+                "The area of interest specified in the query does not match the area in the existing dataset provided by dave_data."
+            )
         elif grid_data.target_input.typ.iloc[0] == "own area":
-            own_area = "own area"
+            assert own_area == grid_data.target_input.iloc[0].data, (
+                "The area of interest specified in the query does not match the area in the existing dataset provided by dave_data."
+            )  # TODO bei own Area funktioniert das assert so nicht
         else:
             print(f"unknown target input typ: '{grid_data.target_input.typ.iloc[0]}' ")
-
+        # copy grid data to keep the original state of the basis dave grid model
+        grid_data_origin = deepcopy(grid_data)
         # update progress
         pbar.update(100)
         # close progress bar
@@ -299,12 +323,9 @@ def create_grid(
     else:
         grid_data = create_empty_dataset()
         grid_data["coordinate_system"] = crs
+        grid_data_origin = create_empty_dataset()
 
     # format level inputs
-    if power_levels is None:
-        power_levels = []
-    if gas_levels is None:
-        gas_levels = []
     power_levels, gas_levels = format_input_levels(power_levels, gas_levels)
 
     # combine areas
@@ -320,6 +341,45 @@ def create_grid(
         geodata = list(map(str.lower, geodata))
     roads_l, buildings_l, landuse_l = geo_info_needs(power_levels, gas_levels, loads)
 
+    # determine which geodata categories are actually needed for this call
+    need_roads = (
+        bool("roads" in geodata or "ALL" in geodata or roads_l)
+        if grid_data.road_data.roads.empty
+        else False
+    )
+    need_buildings = (
+        bool("buildings" in geodata or "ALL" in geodata or buildings_l)
+        if grid_data.buildings.residential.empty and grid_data.buildings.commercial.empty
+        else False
+    )
+    need_landuse = (
+        bool("landuse" in geodata or "ALL" in geodata or landuse_l)
+        if grid_data.landuse.empty
+        else False
+    )
+    need_railways = (
+        bool("railways" in geodata or "ALL" in geodata) if grid_data.railways.empty else False
+    )
+    need_waterways = (
+        bool("waterways" in geodata or "ALL" in geodata) if grid_data.waterways.empty else False
+    )
+
+    # make sure a usable, reasonably fresh local OSM file is available before
+    # any OSM data is requested - but only if this call actually needs OSM
+    # data, and never let a failed check/download crash the whole run (the
+    # existing Overpass fallback in osm_request() remains the safety net)
+    if ensure_local_osm_data and any(
+        [need_roads, need_buildings, need_landuse, need_railways, need_waterways]
+    ):
+        try:
+            download_basic_data()
+        except Exception as exception:
+            tqdm.write(
+                f"Could not ensure local OSM data is up to date ({exception}); "
+                f"continuing - OSM requests will fall back to the Overpass "
+                f"server as needed."
+            )
+
     # collect target area information and geodata
     file_exists, file_name = target_area(
         grid_data,
@@ -331,27 +391,11 @@ def create_grid(
         nuts_region=nuts_region,
         own_area=own_area,
         buffer=0,
-        roads=(
-            bool("roads" in geodata or "ALL" in geodata or roads_l)
-            if grid_data.road_data.roads.empty
-            else False
-        ),
-        buildings=(
-            bool("buildings" in geodata or "ALL" in geodata or buildings_l)
-            if grid_data.buildings.residential.empty and grid_data.buildings.commercial.empty
-            else False
-        ),
-        landuse=(
-            bool("landuse" in geodata or "ALL" in geodata or landuse_l)
-            if grid_data.landuse.empty
-            else False
-        ),
-        railways=(
-            bool("railways" in geodata or "ALL" in geodata) if grid_data.railways.empty else False
-        ),
-        waterways=(
-            bool("waterways" in geodata or "ALL" in geodata) if grid_data.waterways.empty else False
-        ),
+        roads=need_roads,
+        buildings=need_buildings,
+        landuse=need_landuse,
+        railways=need_railways,
+        waterways=need_waterways,
     )
     # save interim status of the informations in user folder
     save_dataset_to_user_folder(grid_data, output_format, output_folder, filename, save_data)
@@ -381,26 +425,26 @@ def create_grid(
             if level in ["ehv", "hv", "mv", "lv"]:
                 if (
                     level == "ehv"
-                    and grid_data.ehvv_data.ehvv_nodes.empty
-                    and grid_data.ehv_data.ehv_lines.empty
+                    and grid_data_origin.ehv_data.ehv_nodes.empty
+                    and grid_data_origin.ehv_data.ehv_lines.empty
                 ):
                     create_ehv_topology(grid_data)
                 elif (
                     level == "hv"
-                    and grid_data.hv_data.hv_nodes.empty
-                    and grid_data.hv_data.hv_lines.empty
+                    and grid_data_origin.hv_data.hv_nodes.empty
+                    and grid_data_origin.hv_data.hv_lines.empty
                 ):
                     create_hv_topology(grid_data)
                 elif (
                     level == "mv"
-                    and grid_data.mv_data.mv_nodes.empty
-                    and grid_data.mv_data.mv_lines.empty
+                    and grid_data_origin.mv_data.mv_nodes.empty
+                    and grid_data_origin.mv_data.mv_lines.empty
                 ):
                     create_mv_topology(grid_data)
                 elif (
                     level == "lv"
-                    and grid_data.lv_data.lv_nodes.empty
-                    and grid_data.lv_data.lv_lines.empty
+                    and grid_data_origin.lv_data.lv_nodes.empty
+                    and grid_data_origin.lv_data.lv_lines.empty
                 ):
                     create_lv_topology(grid_data)
                 # save interim status of the informations in user folder
@@ -432,7 +476,11 @@ def create_grid(
                     save_data,
                 )
             # add renewable powerplants
-            if renewable_powerplants and grid_data.components_power.renewable_powerplants.empty:
+            powerplant_lines = False  # default
+            if (
+                renewable_powerplants
+                and grid_data_origin.components_power.renewable_powerplants.empty
+            ):
                 create_renewable_powerplants(grid_data)
                 # save interim status of the informations in user folder
                 save_dataset_to_user_folder(
@@ -442,10 +490,12 @@ def create_grid(
                     filename,
                     save_data,
                 )
+                if not grid_data_origin.components_power.renewable_powerplants.empty:
+                    powerplant_lines = True
             # add conventional powerplants
             if (
                 conventional_powerplants
-                and grid_data.components_power.conventional_powerplants.empty
+                and grid_data_origin.components_power.conventional_powerplants.empty
             ):
                 create_conventional_powerplants(grid_data)
                 # save interim status of the informations in user folder
@@ -456,8 +506,10 @@ def create_grid(
                     filename,
                     save_data,
                 )
+                if not grid_data.components_power.conventional_powerplants.empty:
+                    powerplant_lines = True
             # create lines for power plants with a grid node far away
-            if renewable_powerplants or conventional_powerplants:
+            if powerplant_lines:
                 create_power_plant_lines(grid_data)
                 # save interim status of the informations in user folder
                 save_dataset_to_user_folder(
@@ -469,7 +521,7 @@ def create_grid(
                 )
             # add loads
             if loads:
-                create_loads(grid_data)
+                create_loads(grid_data)  # TODO: Kernel stribt
                 # save interim status of the informations in user folder
                 save_dataset_to_user_folder(
                     grid_data,

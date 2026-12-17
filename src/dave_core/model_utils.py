@@ -30,8 +30,11 @@ def filter_isolated_edges(edges, nodes):
     # create graph
     graph = create_graph(nodes, edges)
     # check for disconnected edges
-    connected_elements = list(connected_components(graph))
-    main_subgraph = connected_elements[0]
+    main_subgraph = max(
+        connected_components(graph),
+        key=len,
+        default=set(),
+    )
     # filter isolated roads
     edges_filtered = edges[edges.from_bus.isin(main_subgraph)]
     edges_filtered = edges_filtered[edges_filtered.to_bus.isin(main_subgraph)]

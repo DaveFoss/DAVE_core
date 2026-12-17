@@ -172,11 +172,11 @@ def test_create_building_nodes_creates_mvlv_substations(monkeypatch):
 def test_reconnect_lines():
     nodes = GeoDataFrame(
         {"dave_name": ["a", "b", "c"]},
-        geometry=[Point(0, 0), Point(1000, 0), Point(5000, 0)],
+        geometry=[Point(0, 0), Point(100, 0), Point(5000, 0)],
         crs="EPSG:3035",
     )
     lines = GeoDataFrame(
-        {"from_node": [0], "to_node": [2]},
+        {"from_node": [0], "to_node": [2], "length_km": [5.0]},
         geometry=[LineString([(0, 0), (5000, 0)])],
         crs="EPSG:3035",
     )
@@ -184,7 +184,50 @@ def test_reconnect_lines():
     result = low_voltage.reconnect_lines(lines, nodes, [2])
 
     assert result.iloc[0].to_node == 1
-    assert result.geometry.iloc[0] == LineString([(0, 0), (1000, 0)])
+    assert result.geometry.iloc[0] == LineString([(0, 0), (100, 0)])
+    assert result.length_km.iloc[0] == pytest.approx(0.1)
+
+
+def test_reconnect_lines_removes_line_beyond_max_distance(monkeypatch):
+    nodes = GeoDataFrame(
+        {"dave_name": ["a", "b", "c"]},
+        geometry=[Point(0, 0), Point(1000, 0), Point(5000, 0)],
+        crs="EPSG:3035",
+    )
+    lines = GeoDataFrame(
+        {"from_node": [0], "to_node": [2], "length_km": [5.0]},
+        geometry=[LineString([(0, 0), (5000, 0)])],
+        crs="EPSG:3035",
+    )
+    written = []
+    monkeypatch.setattr(low_voltage.tqdm, "write", lambda message: written.append(message))
+
+    result = low_voltage.reconnect_lines(lines, nodes, [2], max_distance=500)
+
+    assert result.empty
+    assert "1 connection line(s) removed" in written[0]
+
+
+def test_reconnect_lines_handles_duplicate_row_labels():
+    nodes = GeoDataFrame(
+        {"dave_name": ["a", "b", "c"]},
+        geometry=[Point(0, 0), Point(100, 0), Point(200, 0)],
+        crs="EPSG:3035",
+    )
+    # identical row labels like after concat of building and transformer lines
+    lines = GeoDataFrame(
+        {"from_node": [0, 1], "to_node": [1, 2], "length_km": [0.1, 0.1]},
+        geometry=[LineString([(0, 0), (100, 0)]), LineString([(100, 0), (200, 0)])],
+        index=[0, 0],
+        crs="EPSG:3035",
+    )
+
+    result = low_voltage.reconnect_lines(lines, nodes, [2])
+
+    # only the line pointing to the disconnected node is changed
+    assert result.to_node.tolist() == [1, 0]
+    assert result.geometry.iloc[0] == LineString([(0, 0), (100, 0)])
+    assert result.length_km.iloc[1] == pytest.approx(0.1)
 
 
 @pytest.mark.local

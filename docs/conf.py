@@ -39,4 +39,5 @@ napoleon_use_param = False
 
 linkcheck_ignore = [
     r"https://coveralls\.io/github/DaveFoss/DAVE_core\?branch=main",  # link works but will wrongly detected from sphinx as broken
+    r"https://readthedocs\.org/projects/dave-core/badge/.*",  # badge endpoint rate-limits CI (HTTP 429)
 ]

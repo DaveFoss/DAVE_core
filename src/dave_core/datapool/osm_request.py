@@ -21,8 +21,10 @@ from pandas import read_excel
 from pandas import to_datetime
 from shapely.geometry import LineString
 from shapely.geometry import Point
-from six import string_types
+from tqdm import tqdm
 
+from dave_core.datapool.local_osm_source import get_local_osm_data
+from dave_core.datapool.local_osm_source import get_local_osm_meta_data
 from dave_core.datapool.read_data import get_data_path
 from dave_core.settings import dave_settings
 
@@ -53,10 +55,26 @@ def sort_servers_by_latency():
 
 def osm_request(data_type, area):
     """
-    This function requests OSM data from database or OSM directly
+    This function requests OSM data, first trying a local Germany-wide
+    .osm.pbf file (dave_settings["osm_pbf_path"]) and falling back to a
+    direct Overpass API request if the local file is missing or unusable.
     """
+    local_data, status = get_local_osm_data(data_type, area)
+    if local_data is not None:
+        return local_data, get_local_osm_meta_data()
+
+    if status == "missing":
+        tqdm.write("OSM data locally not found")
+    elif status == "disabled":
+        tqdm.write(
+            "\nLocal OSM PBF source disabled via settings; getting the data from the OSM Server."
+        )
+    # "no_reader" and "unreadable" already printed their own specific
+    # message inside get_local_osm_data()
+
     data_param = dave_settings["osm_tags"][data_type]
     request_data = GeoDataFrame([])
+    meta_data = None
     for osm_type in data_param[2]:
         # create tags
         tags = (
@@ -67,6 +85,12 @@ def osm_request(data_type, area):
         # get data from OSM directly via API query
         data, meta_data = query_osm(osm_type, area, recurse="down", tags=tags)
         request_data = concat([request_data, data], ignore_index=True)
+
+    if meta_data is None:
+        raise RuntimeError(
+            f"osm_request('{data_type}') did not query any osm_type - "
+            f"check dave_settings['osm_tags']['{data_type}'][2]."
+        )
     return request_data, meta_data
 
 
@@ -231,7 +255,7 @@ def _build_url(server, typ, bbox=None, recurse=None, tags="", meta=False):
             ) from e
 
     # Allow tags to be a single string
-    if isinstance(tags, string_types) and tags:
+    if isinstance(tags, str) and tags:
         tags = [tags]
     queries = "".join(f"[{t}]" for t in tags)
 
@@ -386,13 +410,20 @@ def render_to_gdf(osmdata, drop_untagged=True):
 
     # set landuse tag from origin relation at relation members who has no landuse tag
     if (ways is not None) and ("landuse" in ways.keys()) and (not osmdata.relmembers.empty):
-        # get and add origin relation id
-        ways["relation_id"] = ways.id.apply(
-            lambda x: osmdata.relmembers[osmdata.relmembers.ref == x].iloc[0].id
-        )
+        # get and add origin relation id (None for ways that are not part of a relation)
+        def relation_id(way_id):
+            matches = osmdata.relmembers[osmdata.relmembers.ref == way_id]
+            return matches.iloc[0].id if not matches.empty else None
+
+        ways["relation_id"] = ways.id.apply(relation_id)
         for i, way in ways.iterrows():
+            if way.relation_id is None:
+                continue
             # get and add origin relation landuse if needed
-            osm_reltag = osmdata.reltags[osmdata.reltags.id == way.relation_id].iloc[0]
+            relation_tags = osmdata.reltags[osmdata.reltags.id == way.relation_id]
+            if relation_tags.empty:
+                continue
+            osm_reltag = relation_tags.iloc[0]
             if "landuse" in osm_reltag.keys() and str(way.landuse) == "nan":
                 ways.at[i, "landuse"] = osm_reltag.landuse
     if ways is not None:

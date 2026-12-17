@@ -6,12 +6,12 @@
 
 
 from copy import copy
+from os.path import join
 
 from lxml import etree
 
 from dave_core.converter.read_gaslib import read_gaslib_cs
 from dave_core.progressbar import create_tqdm
-from dave_core.settings import dave_settings
 
 
 def create_gaslib(grid_data, output_folder, save_data=True):
@@ -73,7 +73,7 @@ def create_gaslib(grid_data, output_folder, save_data=True):
         area_data = "A user given shapefile defines the grid area"
     information.attrib["area"] = f"{area_type}: {area_data}"
     information.attrib["grid_levels"] = str(grid_data.target_input.gas_levels.iloc[0])
-    information.attrib["dave_version"] = dave_settings["dave_version"]
+    information.attrib["dave_version"] = grid_data.dave_version
 
     # read data from dave dictionary
     nodes_dave = grid_data.hp_data.hp_junctions
@@ -411,6 +411,7 @@ def create_gaslib(grid_data, output_folder, save_data=True):
     if save_data:
         # write net file
         file_path = output_folder + "\\dave_gaslib.net"
+        file_path = join(output_folder, "dave_gaslib.net")
         network.append(information)
         network.append(nodes)
         network.append(connections)
@@ -423,7 +424,7 @@ def create_gaslib(grid_data, output_folder, save_data=True):
             xml_declaration=True,
         )
         # write cs file
-        file_path = output_folder + "\\dave_gaslib.cs"
+        file_path = join(output_folder, "dave_gaslib.cs")
         tree = etree.ElementTree()
         tree._setroot(compressorStations)
         tree.write(

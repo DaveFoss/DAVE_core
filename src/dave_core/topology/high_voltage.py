@@ -1,7 +1,7 @@
 # Copyright (c) 2022-2024 by Fraunhofer Institute for Energy Economics and Energy System Technology (IEE)
 # Kassel and individual contributors (see AUTHORS file for details).
 # All rights reserved.
-# Copyright (c) 2024-2025 DAVE_core contributors
+# Copyright (c) 2024-2026 DAVE_core contributors
 # Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
 
 
@@ -147,10 +147,8 @@ def create_hv_topology(grid_data):
         inplace=True,
     )
     # filter lines which are currently available and within the considered area
-    ehvhv_lines = ehvhv_lines[
-        (ehvhv_lines.ego_scn_name == "Status Quo")
-        & (ehvhv_lines.geometry.intersects(grid_data.area.geometry.unary_union))
-    ]
+    ehvhv_lines = ehvhv_lines[ehvhv_lines.ego_scn_name == "Status Quo"]
+    ehvhv_lines = ehvhv_lines[ehvhv_lines.geometry.intersects(grid_data.area.geometry.union_all())]
     # update progress
     pbar.update(10)
     # consider data only if there are minimum one line in the target area
@@ -200,20 +198,41 @@ def create_hv_topology(grid_data):
         pbar.update(10)
         # add oep as source
         hv_buses["source"] = "OEP"
-        # add dave name
-        hv_buses = add_dave_name(hv_buses, "node_3")
-        # set crs
+        # Preserve HV nodes already created for transformers.
+        existing = grid_data.hv_data.hv_nodes
+
+        hv_buses = hv_buses.copy()
         hv_buses.set_crs(dave_settings["crs_main"], inplace=True)
-        # add hv nodes to grid data
-        grid_data.hv_data.hv_nodes = concat(
-            [grid_data.hv_data.hv_nodes, hv_buses], ignore_index=True
-        )
+
+        if existing.empty:
+            hv_buses = add_dave_name(hv_buses, "node_3")
+            grid_data.hv_data.hv_nodes = hv_buses.copy()
+
+        else:
+            new_nodes = hv_buses[~hv_buses.ego_bus_id.isin(existing.ego_bus_id)].copy()
+
+            next_id = max(int(name.rsplit("_", 1)[-1]) for name in existing.dave_name) + 1
+
+            new_nodes["dave_name"] = [f"node_3_{next_id + i}" for i in range(len(new_nodes))]
+
+            all_nodes = concat([existing, new_nodes], ignore_index=True)
+
+            if not all_nodes.ego_bus_id.is_unique:
+                raise ValueError("Duplicate HV source bus identifiers")
+
+            if not all_nodes.dave_name.is_unique:
+                raise ValueError("Duplicate HV DAVE node identifiers")
+
+            grid_data.hv_data.hv_nodes = all_nodes
+
+            bus_mapping = all_nodes.set_index("ego_bus_id")["dave_name"]
+            hv_buses["dave_name"] = hv_buses.ego_bus_id.map(bus_mapping)
         # update progress
         pbar.update(10)
 
         # --- create hv lines
         # filter lines which are on the hv level by check if both endpoints are on the hv level
-        hv_bus_ids = hv_buses.ego_bus_id.tolist()
+        hv_bus_ids = set(hv_buses.ego_bus_id.tolist())
         hv_lines = ehvhv_lines[
             (ehvhv_lines.from_bus.isin(hv_bus_ids)) & (ehvhv_lines.to_bus.isin(hv_bus_ids))
         ]
@@ -240,18 +259,15 @@ def create_hv_topology(grid_data):
             hv_lines.s_nom_mva.astype("float") * 1e06 / (hv_lines.voltage_kv * 1e03)
         ) * 1e-03
         hv_lines["parallel"] = hv_lines.cables / 3
-        hv_lines["from_bus"] = hv_lines.from_bus.apply(
-            lambda x: hv_buses[hv_buses.ego_bus_id == x].iloc[0].dave_name
-        )
-        hv_lines["to_bus"] = hv_lines.to_bus.apply(
-            lambda x: hv_buses[hv_buses.ego_bus_id == x].iloc[0].dave_name
-        )
+        bus_names = hv_buses.set_index("ego_bus_id")["dave_name"]
+        hv_lines["from_bus"] = hv_lines.from_bus.map(bus_names)
+        hv_lines["to_bus"] = hv_lines.to_bus.map(bus_names)
         hv_lines["source"] = "OEP"
         hv_lines["voltage_level"] = 3
         # update progress
         pbar.update(10)
         # add dave name
-        hv_lines = add_dave_name(hvmv_substations, "line_3")
+        hv_lines = add_dave_name(hv_lines, "line_3")
         # set crs
         hv_lines.set_crs(dave_settings["crs_main"], inplace=True)
         # add hv lines to grid data

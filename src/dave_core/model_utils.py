@@ -30,8 +30,11 @@ def filter_isolated_edges(edges, nodes):
     # create graph
     graph = create_graph(nodes, edges)
     # check for disconnected edges
-    connected_elements = list(connected_components(graph))
-    main_subgraph = connected_elements[0]
+    main_subgraph = max(
+        connected_components(graph),
+        key=len,
+        default=set(),
+    )
     # filter isolated roads
     edges_filtered = edges[edges.from_bus.isin(main_subgraph)]
     edges_filtered = edges_filtered[edges_filtered.to_bus.isin(main_subgraph)]
@@ -88,12 +91,10 @@ def create_graph(nodes, edges, weight_parameter=None):
     # create edges
     if weight_parameter:
         graph.add_weighted_edges_from(
-            edges.apply(
-                lambda x: (x["from_bus"], x["to_bus"], x[weight_parameter]), axis=1
-            ).to_list()
+            zip(edges["from_bus"], edges["to_bus"], edges[weight_parameter], strict=True)
         )
     else:
-        graph.add_edges_from(edges.apply(lambda x: (x["from_bus"], x["to_bus"]), axis=1).to_list())
+        graph.add_edges_from(zip(edges["from_bus"], edges["to_bus"], strict=True))
     return graph
 
 

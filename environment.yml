@@ -9,7 +9,7 @@ dependencies:
   - matplotlib>=3.11
   - geopy>=2.5
   - fiona>=1.10
-  - networkx>=3.7
+  - networkx>=3.6
   - contextily>=1.7
   - pytest>=9.2
   - pytest-cov>=7.1
